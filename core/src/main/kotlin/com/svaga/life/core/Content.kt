@@ -92,6 +92,8 @@ object Content {
         Title("silent", "🍄", Text2("Хранитель тишины", "Keeper of Silence"), Text2("Пройди Главу 4", "Finish Chapter 4")),
         Title("fair_soul", "🎪", Text2("Душа ярмарки", "Soul of the Fair"), Text2("Пройди Главу 5", "Finish Chapter 5")),
         Title("fogbreaker", "☀️", Text2("Укротитель Тумана", "Fog Tamer"), Text2("Пройди Главу 6 и всю историю", "Finish Chapter 6 and the whole story")),
+        Title("unbending", "🛡️", Text2("Несгибаемый", "Unbending"), Text2("Продержись 30 дней в «Держусь»", "Hold on for 30 days in Holding on")),
+        Title("year_hero", "🎆", Text2("Герой года", "Hero of the year"), Text2("Сделай дела в 200 разных днях одного года", "Do deeds on 200 different days of one year")),
         Title("focused", "⏱️", Text2("Сосредоточенный", "Focused"), Text2("10 сессий фокуса", "10 focus sessions")),
         Title("early_bird", "🐦", Text2("Ранняя пташка", "Early bird"), Text2("10 дел до 7 утра", "10 deeds before 7 am")),
         Title("walker", "👣", Text2("Ходок", "Walker"), Text2("100 000 шагов в ритуалах", "100,000 steps in rituals")),

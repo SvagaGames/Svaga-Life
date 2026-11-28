@@ -346,4 +346,53 @@ class RulesTest {
         assertEquals(Rarity.COMMON, second.rarity)
         assertTrue(Rules.sell(s2, item, 0, d0, id(), "sell").items.any { it.id == "i1" }) // worn: not sold
     }
+
+    @Test fun vowsCountDaysPayMilestonesAndForgiveSlips() {
+        var s = Vows.add(base(), "v1", "Без сладкого", "🍬", d0)!!
+        val v = s.vows.first()
+        assertEquals(0, Vows.days(v, d0))
+        val c = Vows.check(s, v, d0, 0, id())
+        assertNull(c.refused)
+        assertEquals(8, c.event!!.totalXp) // 10 Spirit * 0.8
+        assertEquals(Refusal.ALREADY_DONE, Vows.check(c.state, v, d0, 1, id()).refused)
+        assertTrue(!Rules.isDailyQuest(c.event!!)) // a vow check is not one of the daily quests
+        s = c.state
+        val day8 = d0.plusDays(8)
+        assertEquals(listOf(3 to 50, 7 to 100), Vows.due(s, v, day8))
+        val goldBefore = Rules.gold(s)
+        s = Vows.claim(s, v, day8, 0, id(), "Вехи")
+        assertEquals(goldBefore + 150, Rules.gold(s))
+        assertTrue(Vows.due(s, v, day8).isEmpty())
+        assertEquals(14, Vows.nextMilestone(v, day8))
+        s = Vows.slip(s, s.vows.first(), day8)
+        val after = s.vows.first()
+        assertEquals(0, Vows.days(after, day8))
+        assertEquals(8, after.bestDays)
+        assertEquals(1, after.slips)
+        val day31 = day8.plusDays(31)
+        s = Vows.claim(s, after, day31, 0, id(), "Вехи")
+        assertTrue("unbending" in Rules.titles(s))
+        assertEquals(1, s.chests - base().chests)
+    }
+
+    @Test fun vowLimit() {
+        var s = base()
+        repeat(Vows.MAX_ACTIVE) { s = Vows.add(s, "v$it", "x$it", "🍬", d0)!! }
+        assertNull(Vows.add(s, "v9", "лишний", "🍬", d0))
+        s = Vows.archive(s, s.vows.first(), d0)
+        assertTrue(Vows.add(s, "v9", "теперь можно", "🍬", d0) != null)
+    }
+
+    @Test fun yearReview() {
+        var s = base()
+        for (k in 0 until 5) s = Rules.completeRitual(s, read, d0.plusDays(k.toLong()), Source.MANUAL, 0, id()).state
+        s = Rules.completeRitual(s, read, d0.plusDays(10), Source.MANUAL, 0, id()).state
+        val y = Year.review(s, 2026)
+        assertEquals(6, y.deeds)
+        assertEquals(6, y.activeDays)
+        assertEquals(5, y.longestRun)
+        assertEquals(Stat.INT, y.topStat)
+        assertEquals(6, y.months[11])
+        assertEquals(0, Year.review(s, 2025).deeds)
+    }
 }

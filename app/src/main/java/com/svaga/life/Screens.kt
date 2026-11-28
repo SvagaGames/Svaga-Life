@@ -55,7 +55,7 @@ fun className(c: HeroClass) = when (c) {
 // ======================= Hero =======================
 
 @Composable
-fun HeroScreen(vm: Vm, onSettings: () -> Unit, onChronicle: () -> Unit = {}) {
+fun HeroScreen(vm: Vm, onSettings: () -> Unit, onChronicle: () -> Unit = {}, onYear: () -> Unit = {}) {
     val s = vm.state
     val h = s.hero ?: return
     val lv = Rules.heroLevel(s)
@@ -63,6 +63,7 @@ fun HeroScreen(vm: Vm, onSettings: () -> Unit, onChronicle: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             H1(tr("ГЕРОЙ", "HERO"), Modifier.weight(1f))
+            Text("🎆", fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onYear).padding(8.dp))
             Text("📜", fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onChronicle).padding(8.dp))
             Icon(Icons.Filled.Settings, null, tint = Muted, modifier = Modifier.clip(CircleShape).clickable(onClick = onSettings).padding(8.dp))
         }
@@ -321,7 +322,7 @@ fun MapScreen(vm: Vm, onBook: () -> Unit = {}) {
 // ======================= Shop =======================
 
 @Composable
-fun ShopScreen(vm: Vm) {
+fun ShopScreen(vm: Vm, onOpen: (Tab) -> Unit = {}) {
     val s = vm.state
     var adding by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -330,8 +331,8 @@ fun ShopScreen(vm: Vm) {
             Text("🪙 ${Rules.gold(s)}", color = Gold, fontSize = 14.sp, fontFamily = Pixel)
         }
         Dialogue(tr(
-            "Здесь ты сам назначаешь себе награды. Заработал золото делами — потрать его без чувства вины!",
-            "Here you set your own rewards. Earned the gold with deeds — spend it guilt-free!",
+            "Золото — за твои дела. Трать его на награды, которые назначил себе сам, или на героя: питомцев, дом и мебель.",
+            "Gold comes from your deeds. Spend it on rewards you set yourself, or on your hero: pets, the home and furniture.",
         ), Modifier.padding(horizontal = 16.dp))
         Section(tr("Мои награды", "My rewards"))
         if (s.rewards.isEmpty()) {
@@ -357,7 +358,7 @@ fun ShopScreen(vm: Vm) {
         Spacer(Modifier.height(8.dp))
         PixelButton(tr("+ НОВАЯ НАГРАДА", "+ NEW REWARD"), { adding = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), filled = false)
         if (s.purchases.isNotEmpty()) {
-            Section(tr("Получено", "Claimed"))
+            Section(tr("Покупки", "Purchases"))
             s.purchases.takeLast(10).reversed().forEach { p ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
                     Body(p.title, Modifier.weight(1f), size = 14.sp)
@@ -365,8 +366,24 @@ fun ShopScreen(vm: Vm) {
                 }
             }
         }
-        Section(tr("Скоро", "Coming soon"))
-        Small(tr("Снаряжение для героя, питомцы и дом героя — в обновлении 1.1.", "Gear, pets and the hero's home — in update 1.1."), Modifier.padding(horizontal = 20.dp))
+        Section(tr("Для героя", "For the hero"))
+        val home = com.svaga.life.core.Home
+        val lvl = home.level(s)
+        val next = home.LEVELS.getOrNull(s.homeLevel + 1)
+        HeroGood("🥚", tr("Яйцо питомца", "Pet egg"),
+            tr("Из него вылупится спутник: дракончик, зайка, совёнок, черепашка, котик или бобрёнок.", "A companion hatches from it: a dragon, bunny, owlet, turtle, kitten or beaver."),
+            "🪙 ${home.EGG_PRICE}", tr("КУПИТЬ", "BUY"), Rules.gold(s) >= home.EGG_PRICE) { vm.buyEgg() }
+        HeroGood(lvl.emoji, tr("Дом: ", "Home: ") + lvl.name.get(RU),
+            if (next != null) tr("Следующий — ${next.name.ru.lowercase()} за ${next.cost} 🪙, мест для вещей: ${next.slots}.", "Next: ${next.name.en.lowercase()} for ${next.cost} 🪙, ${next.slots} item slots.")
+            else tr("Это замок — выше некуда!", "It's a castle — as high as it gets!"),
+            null, tr("В ДОМ", "HOME"), true) { onOpen(Tab.HOME) }
+        HeroGood("🛋️", tr("Мебельная лавка", "Furniture"),
+            tr("Вещи дают бонусы к характеристикам и золоту. В доме ${s.furniture.size} из ${home.slots(s)}.", "Items boost stats and gold. ${s.furniture.size} of ${home.slots(s)} placed at home."),
+            null, tr("В ДОМ", "HOME"), true) { onOpen(Tab.HOME) }
+        HeroGood("🎁", tr("Сундуки и кузница", "Chests and forge"),
+            if (s.chests > 0) tr("Неоткрытых сундуков: ${s.chests}. Открой их и надень снаряжение.", "Unopened chests: ${s.chests}. Open them and wear your gear.")
+            else tr("Сундуки дают уровни, боссы и идеальные дни. Три вещи одной редкости переплавь в одну получше.", "Chests come from levels, bosses and perfect days. Melt three items of a rarity into a better one."),
+            null, tr("ГЕРОЙ", "HERO"), true) { onOpen(Tab.HERO) }
         Spacer(Modifier.height(24.dp))
     }
     if (adding) {
@@ -393,6 +410,25 @@ fun ShopScreen(vm: Vm) {
             },
             dismissButton = { TextButton({ adding = false }) { Text(tr("Отмена", "Cancel"), color = Muted) } },
         )
+    }
+}
+
+@Composable
+private fun HeroGood(emoji: String, title: String, hint: String, price: String?, action: String, enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(shape).background(Panel).border(1.dp, Line, shape).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(emoji, fontSize = 24.sp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Body(title, weight = FontWeight.SemiBold)
+            Small(hint)
+            if (price != null) Small(price, color = Gold)
+        }
+        Spacer(Modifier.width(8.dp))
+        PixelButton(action, onClick, color = Gold, enabled = enabled, filled = price != null)
     }
 }
 

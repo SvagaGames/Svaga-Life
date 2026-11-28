@@ -62,6 +62,9 @@ object Rules {
     fun gold(s: GameState): Int = s.events.sumOf { it.gold } - s.purchases.sumOf { it.cost }
 
     fun doneOn(s: GameState, ritualId: String, day: LocalDate) = s.events.any { it.ritualId == ritualId && it.day == day }
+    /** One of the three daily quests (not a winter quest, not a "Holding on" check). */
+    fun isDailyQuest(e: Event) = e.questId != null && !e.questId.startsWith("w_") && !e.questId.startsWith("vow:")
+
     fun questDoneOn(s: GameState, questId: String, day: LocalDate) = s.events.any { it.questId == questId && it.day == day }
 
     data class StreakInfo(val streak: Int, val shieldsLeft: Int)
@@ -128,7 +131,7 @@ object Rules {
     /** Gold for a deed: a tenth of its experience, plus the fireplace. */
     fun goldFor(s: GameState, xp: Int): Int = xp / 10 * (100 + Home.goldBonus(s)) / 100
 
-    private fun record(s: GameState, e: Event): Done {
+    internal fun record(s: GameState, e: Event): Done {
         val before = heroLevel(s).level
         var next = s.copy(events = s.events + e)
         val after = heroLevel(next).level
@@ -192,7 +195,7 @@ object Rules {
     fun isPerfect(s: GameState, day: LocalDate): Boolean {
         val active = s.rituals.filter { !it.archived && !it.createdDay.isAfter(day) }
         if (active.isEmpty()) return false
-        return active.all { doneOn(s, it.id, day) } && s.events.count { it.questId != null && it.day == day && !it.questId.startsWith("w_") } >= QUESTS_PER_DAY
+        return active.all { doneOn(s, it.id, day) } && s.events.count { isDailyQuest(it) && it.day == day } >= QUESTS_PER_DAY
     }
 
     fun perfectDays(s: GameState): Int = s.granted.count { it.startsWith("perfect:") }
@@ -272,7 +275,7 @@ object Rules {
         val focus = s.events.filter { it.source == Source.TIMER }.maxOfOrNull { it.amount } ?: 0
         val steps = s.events.filter { it.amount > 0 && s.rituals.firstOrNull { r -> r.id == it.ritualId }?.check == Check.STEPS }
             .maxOfOrNull { it.amount } ?: 0
-        val allQuestsDay = s.events.filter { it.questId != null }.groupBy { it.day }.any { it.value.size >= QUESTS_PER_DAY }
+        val allQuestsDay = s.events.filter { isDailyQuest(it) }.groupBy { it.day }.any { it.value.size >= QUESTS_PER_DAY }
         return listOf(
             Step("rituals3", rit >= 3),
             Step("level3", heroLevel(s).level >= 3),
@@ -333,7 +336,7 @@ object Rules {
     /** Chapter 5 "The fair" (charisma): quests, treating yourself and a name people know. */
     fun chapter5(s: GameState): List<Step> = listOf(
         Step("cha5", statLevel(s, Stat.CHA) >= 5),
-        Step("quests30", s.events.count { it.questId != null } >= 30),
+        Step("quests30", s.events.count { isDailyQuest(it) } >= 30),
         Step("rewards3", s.purchases.count { !it.rewardId.endsWith(":") } >= 3),
         Step("titles6", titles(s).size >= 6),
         Step("level15", heroLevel(s).level >= 15),
@@ -418,6 +421,8 @@ object Rules {
                 "fogbreaker" -> "chapter6" in s.granted
                 "balanced" -> statLevels(s).values.all { it.level >= 5 }
                 "hero10" -> heroLevel(s).level >= 10
+                "unbending" -> "unbending" in s.granted
+                "year_hero" -> s.events.filter { it.ritualId != null || it.questId != null }.groupBy { it.day.year }.values.any { ev -> ev.map { it.day }.distinct().size >= 200 }
                 else -> false
             }
         }

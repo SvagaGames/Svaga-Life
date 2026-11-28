@@ -513,6 +513,37 @@ class Vm(app: Application) : AndroidViewModel(app) {
         commit(com.svaga.life.core.Home.remove(state, code, System.currentTimeMillis(), today, newId(), tr("Убрано: ", "Taken out: ") + f.name.get(RU)))
     }
 
+    // ---------- "Holding on" ----------
+    fun addVow(title: String, emoji: String) {
+        val n = com.svaga.life.core.Vows.add(state, newId(), title, emoji, today)
+        if (n == null) { toast = tr("Не больше ${com.svaga.life.core.Vows.MAX_ACTIVE} обетов сразу", "No more than ${com.svaga.life.core.Vows.MAX_ACTIVE} at once"); return }
+        commit(n)
+    }
+
+    fun checkVow(v: com.svaga.life.core.Vow) {
+        apply(com.svaga.life.core.Vows.check(state, v, today, System.currentTimeMillis(), newId()),
+            tr("🛡️ Держишься! +Дух", "🛡️ Holding on! +Spirit"))
+        claimVow(v)
+    }
+
+    /** Pays the reached milestones (called on check and when the screen opens). */
+    fun claimVow(v: com.svaga.life.core.Vow) {
+        val cur = state.vows.firstOrNull { it.id == v.id } ?: return
+        val due = com.svaga.life.core.Vows.due(state, cur, today)
+        if (due.isEmpty()) return
+        commit(com.svaga.life.core.Vows.claim(state, cur, today, System.currentTimeMillis(), newId(), cur.emoji + " " + tr("Веха: ", "Milestone: ") + cur.title))
+        val top = due.maxOf { it.first }
+        toast = tr("🏅 $top дней «${cur.title}»! +${due.sumOf { it.second }} 🪙", "🏅 $top days of \"${cur.title}\"! +${due.sumOf { it.second }} 🪙") +
+            (if (due.any { it.first in com.svaga.life.core.Vows.CHEST_AT }) tr(" и сундук", " and a chest") else "")
+    }
+
+    fun slipVow(v: com.svaga.life.core.Vow) {
+        commit(com.svaga.life.core.Vows.slip(state, v, today))
+        toast = tr("Бывает. Начинаем заново — рекорд остаётся с тобой.", "It happens. Starting again — your record stays.")
+    }
+
+    fun archiveVow(v: com.svaga.life.core.Vow) = commit(com.svaga.life.core.Vows.archive(state, v, today))
+
     fun buyEgg() = spend(com.svaga.life.core.Home.buyEgg(state, System.currentTimeMillis(), newId(), tr("Яйцо питомца", "Pet egg")), tr("🥚 Яйцо твоё!", "🥚 The egg is yours!"))
 
     fun hatchEgg(name: String) {

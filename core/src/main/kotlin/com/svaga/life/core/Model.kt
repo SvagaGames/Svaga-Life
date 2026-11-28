@@ -153,4 +153,17 @@ data class GameState(
     val homeLevel: Int = 0,
     /** Furniture codes placed in the house. */
     val furniture: List<String> = emptyList(),
+    /** "Holding on": bad habits the player gave up, counted in days. */
+    val vows: List<Vow> = emptyList(),
+)
+
+/** A bad habit the player is giving up ("No sweets"). Days held run from [startedDay]; a slip starts them again. */
+data class Vow(
+    val id: String,
+    val title: String,
+    val emoji: String,
+    val startedDay: LocalDate,
+    val bestDays: Int = 0,
+    val slips: Int = 0,
+    val archived: Boolean = false,
 )

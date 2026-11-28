@@ -168,6 +168,9 @@ fun DayScreen(vm: Vm, onFocus: () -> Unit) {
             }
         }
 
+        // ---------- holding on ----------
+        VowsSection(vm)
+
         // ---------- winter event ----------
         vm.winterQuest()?.let { wq -> WinterCard(vm, wq, onPhoto = { photoFor = wq; camera.launch(null) }) }
 

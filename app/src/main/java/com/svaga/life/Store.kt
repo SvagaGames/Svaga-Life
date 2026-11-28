@@ -8,6 +8,7 @@ import com.svaga.life.core.Pet
 import com.svaga.life.core.Rarity
 import com.svaga.life.core.Rules
 import com.svaga.life.core.Slot
+import com.svaga.life.core.Vow
 import com.svaga.life.core.Event
 import com.svaga.life.core.GameState
 import com.svaga.life.core.Hero
@@ -22,7 +23,7 @@ import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
 
-/** The whole game lives in one JSON file on the phone (works offline; sync comes later). */
+/** The whole game lives in one JSON file on the phone (works offline and syncs with Svaga ID). */
 class Store(ctx: Context) {
     private val file = File(ctx.filesDir, "life.json")
 
@@ -92,6 +93,10 @@ class Store(ctx: Context) {
             put("eggs", s.eggs)
             put("homeLevel", s.homeLevel)
             put("furniture", JSONArray(s.furniture))
+            put("vows", JSONArray(s.vows.map { v ->
+                JSONObject().put("id", v.id).put("title", v.title).put("emoji", v.emoji).put("start", v.startedDay.toString())
+                    .put("best", v.bestDays).put("slips", v.slips).put("archived", v.archived)
+            }))
         }
 
         fun decode(o: JSONObject): GameState {
@@ -146,6 +151,10 @@ class Store(ctx: Context) {
                 eggs = o.optInt("eggs"),
                 homeLevel = o.optInt("homeLevel"),
                 furniture = arr("furniture").let { a -> (0 until a.length()).map { a.getString(it) } },
+                vows = arr("vows").list { v ->
+                    Vow(v.getString("id"), v.optString("title"), v.optString("emoji", "🛡️"), LocalDate.parse(v.getString("start")),
+                        v.optInt("best"), v.optInt("slips"), v.optBoolean("archived"))
+                },
             ).let { st ->
                 // saves from 0.1 have no chest counter: start it at the current level, so old levels don't pour out chests
                 st.copy(chestLevel = if (o.has("chestLevel")) o.getInt("chestLevel") else Rules.heroLevel(st).level)
