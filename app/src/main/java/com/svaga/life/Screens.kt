@@ -188,22 +188,39 @@ private fun stepName(code: String) = when (code) {
     "streak7" -> tr("Серия 7 дней подряд", "A 7-day streak")
     "gear2" -> tr("Надень 2 предмета снаряжения", "Wear 2 pieces of gear")
     "level9" -> tr("Дойди до 9 уровня", "Reach level 9")
+    "spi4" -> tr("Дух 4 уровня", "Spirit level 4")
+    "rest10" -> tr("10 раз выполни ритуал Духа или сна", "Do a Spirit or sleep ritual 10 times")
+    "streak10" -> tr("Серия 10 дней подряд", "A 10-day streak")
+    "perfect3" -> tr("3 идеальных дня", "3 perfect days")
+    "level12" -> tr("Дойди до 12 уровня", "Reach level 12")
+    "cha5" -> tr("Обаяние 5 уровня", "Charisma level 5")
+    "quests30" -> tr("Выполни 30 заданий дня", "Complete 30 daily quests")
+    "rewards3" -> tr("Купи себе 3 награды в лавке", "Buy yourself 3 rewards in the shop")
+    "titles6" -> tr("Получи 6 титулов", "Earn 6 titles")
+    "level15" -> tr("Дойди до 15 уровня", "Reach level 15")
+    "cra5" -> tr("Мастерство 5 уровня", "Craft level 5")
+    "bosses3" -> tr("Победи 3 боссов", "Defeat 3 bosses")
+    "streak21" -> tr("Серия 21 день подряд", "A 21-day streak")
+    "gear5" -> tr("Надень 5 предметов снаряжения", "Wear 5 pieces of gear")
+    "level18" -> tr("Дойди до 18 уровня", "Reach level 18")
     else -> code
 }
 
-private fun chapterName(n: Int) = when (n) {
-    1 -> tr("ГЛАВА 1 · ПРОБУЖДЕНИЕ", "CHAPTER 1 · AWAKENING")
-    2 -> tr("ГЛАВА 2 · ВЕТЕР ПЕРЕМЕН", "CHAPTER 2 · WIND OF CHANGE")
-    else -> tr("ГЛАВА 3 · СВЕТ ЗНАНИЙ", "CHAPTER 3 · LIGHT OF KNOWLEDGE")
-}
+private fun chapterName(n: Int) = (tr("ГЛАВА $n · ", "CHAPTER $n · ") + chapterTitle(n)).uppercase()
 
 @Composable
-fun MapScreen(vm: Vm) {
+fun MapScreen(vm: Vm, onBook: () -> Unit = {}) {
     val s = vm.state
     // the first land whose chapter is not claimed yet is the one in play
     val current = (1..Rules.CHAPTERS).firstOrNull { "chapter$it" !in s.granted }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        H1(tr("КАРТА", "MAP"), Modifier.padding(16.dp))
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            H1(tr("КАРТА", "MAP"), Modifier.weight(1f))
+            Text(
+                tr("📖 Книга историй", "📖 Stories"), color = Gold, fontSize = 14.sp,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, Gold.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).clickable(onClick = onBook).padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
         Dialogue(when (current) {
             1 -> tr("Туман Безделья накрыл шесть земель. Каждая глава освобождает одну — начнём с гор.",
                 "The Fog of Idleness covers six lands. Each chapter frees one — let's start with the mountains.")
@@ -211,8 +228,14 @@ fun MapScreen(vm: Vm) {
                 "The mountains are free! Next, the Windy Steppes: you'll need your legs and a first boss win.")
             3 -> tr("Степи дышат! Звёздная библиотека ждёт тех, кто умеет сосредоточиться.",
                 "The steppes breathe again! The Star Library awaits those who can focus.")
-            else -> tr("Три земли свободны. Остальные откроются в следующих обновлениях — туман уже редеет.",
-                "Three lands are free. The rest open in coming updates — the fog is already thinning.")
+            4 -> tr("Совень нашёл след: Туман рождается в Мастерских Туле. Но сначала — Тихая роща, где никто не может уснуть.",
+                "Soven found the trail: the Fog is born in the Workshops of Thule. But first, the Quiet Grove, where nobody can sleep.")
+            5 -> tr("Роща спит. Теперь Ярмарочный город: против Горгульи Одиночества один не справится.",
+                "The grove sleeps. Now Fair Town: nobody beats the Gargoyle of Loneliness alone.")
+            6 -> tr("Последняя земля. Мастерские Туле и Дракон Прокрастинации на горе «начну с понедельника».",
+                "The last land. The Workshops of Thule and the Dragon of Procrastination on its pile of \"I'll start on Monday\".")
+            else -> tr("Шесть земель свободны, а Туман стал маленьким облачком. Но привычки — это путь, а не финиш. Я рядом!",
+                "All six lands are free, and the Fog became a little cloud. But habits are a road, not a finish line. I'm right here!")
         }, Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.height(12.dp))
         LANDS.forEachIndexed { i, land ->
@@ -262,7 +285,7 @@ fun MapScreen(vm: Vm) {
                     Spacer(Modifier.height(6.dp))
                     Small(
                         if (hasChapter) tr("Откроется после предыдущей главы.", "Opens after the previous chapter.")
-                        else tr("Скрыто туманом. Откроется в следующих обновлениях.", "Hidden in fog. Opens in later updates."),
+                        else tr("Скрыто туманом.", "Hidden in fog."),
                     )
                 }
             }

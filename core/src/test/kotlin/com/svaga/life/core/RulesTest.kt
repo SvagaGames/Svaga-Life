@@ -190,6 +190,45 @@ class RulesTest {
         assertEquals(0, Rules.snowflakes(s, LocalDate.of(2027, 2, 1)))
     }
 
+    @Test fun storyPlaysInOrderAndOnce() {
+        var s = GameState()
+        assertNull(Story.next(s, d0))
+        s = base()
+        assertEquals("prologue", Story.next(s, d0)?.code)
+        s = Story.markSeen(s, "prologue")
+        assertNull(Story.next(s, d0))
+        s = Rules.completeRitual(s, read, d0, Source.PHOTO, 0, id()).state
+        assertEquals("first_deed", Story.next(s, d0)?.code)
+        // claiming chapter 1 brings its ending first, then the next chapter's intro
+        s = Story.markSeen(s.copy(granted = s.granted + "chapter1" + "scene:first_crit"), "first_deed")
+        assertEquals("ch1_end", Story.next(s, d0)?.code)
+        s = Story.markSeen(s, "ch1_end")
+        assertEquals("ch2_intro", Story.next(s, d0)?.code)
+        // every scene has lines, and every speaker line is filled in both languages
+        assertTrue(Story.SCENES.all { sc -> sc.lines.isNotEmpty() && sc.lines.all { it.text.ru.isNotBlank() && it.text.en.isNotBlank() } })
+        assertEquals(Story.SCENES.size, Story.SCENES.map { it.code }.toSet().size)
+    }
+
+    @Test fun welcomeBackAfterThreeQuietDays() {
+        var s = Rules.completeRitual(base(), read, d0, Source.PHOTO, 0, id()).state
+        assertNull(Story.returnScene(s, d0.plusDays(2)))
+        val day = d0.plusDays(3)
+        assertTrue(Story.returnScene(s, day) != null)
+        s = Story.markReturn(s, day)
+        assertNull(Story.returnScene(s, day))
+    }
+
+    @Test fun sixChaptersEndTheStory() {
+        assertEquals(6, Rules.CHAPTERS)
+        var s = base()
+        for (n in 1..5) s = s.copy(granted = s.granted + "chapter$n")
+        assertTrue(Rules.chapterOpen(6, s))
+        assertEquals(5, Rules.chapter(6, s).size)
+        s = s.copy(granted = s.granted + "chapter6")
+        assertTrue("fogbreaker" in Rules.titles(s))
+        assertTrue(Story.SCENES.first { it.code == "epilogue" }.trigger(s, d0))
+    }
+
     @Test fun levelUpIsReported() {
         val d = Rules.focus(base(), Stat.CRA, 60, d0, 0, id(), "Фокус")
         assertEquals(1, d.levelBefore)

@@ -312,15 +312,47 @@ object Rules {
         Step("level9", heroLevel(s).level >= 9),
     )
 
+    private fun statLevel(s: GameState, st: Stat) = statLevels(s)[st]?.level ?: 1
+
+    /** Chapter 4 "Silence" (spirit): rest, a long habit and calm days. */
+    fun chapter4(s: GameState): List<Step> = listOf(
+        Step("spi4", statLevel(s, Stat.SPI) >= 4),
+        Step("rest10", s.events.count { e -> e.ritualId != null && s.rituals.any { it.id == e.ritualId && (Stat.SPI in it.stats || it.check == Check.SLEEP) } } >= 10),
+        Step("streak10", longestStreak(s) >= 10),
+        Step("perfect3", perfectDays(s) >= 3),
+        Step("level12", heroLevel(s).level >= 12),
+    )
+
+    /** Chapter 5 "The fair" (charisma): quests, treating yourself and a name people know. */
+    fun chapter5(s: GameState): List<Step> = listOf(
+        Step("cha5", statLevel(s, Stat.CHA) >= 5),
+        Step("quests30", s.events.count { it.questId != null } >= 30),
+        Step("rewards3", s.purchases.size >= 3),
+        Step("titles6", titles(s).size >= 6),
+        Step("level15", heroLevel(s).level >= 15),
+    )
+
+    /** Chapter 6 "The Workshops of Thule" (craft): finishing what was started. */
+    fun chapter6(s: GameState): List<Step> = listOf(
+        Step("cra5", statLevel(s, Stat.CRA) >= 5),
+        Step("bosses3", s.bosses.count { it.defeatedAt != null } >= 3),
+        Step("streak21", longestStreak(s) >= 21),
+        Step("gear5", s.equipped.size >= 5),
+        Step("level18", heroLevel(s).level >= 18),
+    )
+
     fun chapter(n: Int, s: GameState): List<Step> = when (n) {
         1 -> chapter1(s)
         2 -> chapter2(s)
         3 -> chapter3(s)
+        4 -> chapter4(s)
+        5 -> chapter5(s)
+        6 -> chapter6(s)
         else -> emptyList()
     }
 
-    const val CHAPTERS = 3
-    fun chapterXp(n: Int) = when (n) { 1 -> CHAPTER1_XP; 2 -> 1500; else -> 2000 }
+    const val CHAPTERS = 6
+    fun chapterXp(n: Int) = when (n) { 1 -> CHAPTER1_XP; 2 -> 1500; 3 -> 2000; 4 -> 2500; 5 -> 3000; else -> 4000 }
     fun chapterGold(n: Int) = 100 + n * 100
 
     /** A chapter opens when the one before it is claimed. */
@@ -374,6 +406,9 @@ object Rules {
                 "awakened" -> "chapter1" in s.granted
                 "wanderer" -> "chapter2" in s.granted
                 "scholar" -> "chapter3" in s.granted
+                "silent" -> "chapter4" in s.granted
+                "fair_soul" -> "chapter5" in s.granted
+                "fogbreaker" -> "chapter6" in s.granted
                 "balanced" -> statLevels(s).values.all { it.level >= 5 }
                 "hero10" -> heroLevel(s).level >= 10
                 else -> false

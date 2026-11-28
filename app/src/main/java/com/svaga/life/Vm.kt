@@ -73,6 +73,26 @@ class Vm(app: Application) : AndroidViewModel(app) {
             DayWidget.refresh(getApplication())
         }
         schedulePush()
+        refreshScene()
+    }
+
+    // ---------------- story ----------------
+
+    /** The scene waiting to be shown (after level-up and perfect-day windows). */
+    var scene by mutableStateOf<com.svaga.life.core.Scene?>(null)
+        private set
+
+    private fun refreshScene() {
+        if (scene == null) scene = com.svaga.life.core.Story.next(state, today)
+    }
+
+    fun sceneDone() {
+        val sc = scene ?: return
+        scene = null
+        commit(
+            if (sc.code.startsWith("return:")) com.svaga.life.core.Story.markReturn(state, today)
+            else com.svaga.life.core.Story.markSeen(state, sc.code),
+        )
     }
 
     private suspend fun reloadIfWidgetChanged() {
@@ -260,6 +280,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         today = LocalDate.now()
+        if (scene == null && state.hero != null) scene = com.svaga.life.core.Story.returnScene(state, today) ?: com.svaga.life.core.Story.next(state, today)
         viewModelScope.launch { reloadIfWidgetChanged() }
         syncHealth()
         syncNow(loadFriends = true)
@@ -412,15 +433,14 @@ class Vm(app: Application) : AndroidViewModel(app) {
     // ---------------- chapter & shop ----------------
 
     fun claimChapter(n: Int) = apply(
-        Rules.claimChapter(n, state, today, System.currentTimeMillis(), newId(), when (n) {
-            1 -> tr("Глава 1: Пробуждение", "Chapter 1: Awakening")
-            2 -> tr("Глава 2: Ветер перемен", "Chapter 2: Wind of Change")
-            else -> tr("Глава 3: Свет знаний", "Chapter 3: Light of Knowledge")
-        }),
-        when (n) {
-            1 -> tr("Глава 1 пройдена! Кузничные горы свободны от тумана.", "Chapter 1 complete! The Forge Mountains are free of fog.")
-            2 -> tr("Глава 2 пройдена! Ветреные степи свободны. В награду — сундук.", "Chapter 2 complete! The Windy Steppes are free. A chest is yours.")
-            else -> tr("Глава 3 пройдена! Звёздная библиотека сияет. В награду — сундук.", "Chapter 3 complete! The Star Library shines. A chest is yours.")
+        Rules.claimChapter(n, state, today, System.currentTimeMillis(), newId(), tr("Глава $n: ", "Chapter $n: ") + chapterTitle(n)),
+        tr("Глава $n пройдена! ", "Chapter $n complete! ") + when (n) {
+            1 -> tr("Кузничные горы свободны от тумана.", "The Forge Mountains are free of fog.")
+            2 -> tr("Ветреные степи свободны. В награду — сундук.", "The Windy Steppes are free. A chest is yours.")
+            3 -> tr("Звёздная библиотека сияет. В награду — сундук.", "The Star Library shines. A chest is yours.")
+            4 -> tr("Тихая роща уснула спокойным сном. В награду — сундук.", "The Quiet Grove sleeps peacefully. A chest is yours.")
+            5 -> tr("Карусели Ярмарочного города снова крутятся. В награду — сундук.", "Fair Town's carousels spin again. A chest is yours.")
+            else -> tr("Сердце Тумана найдено. Шесть земель свободны!", "The heart of the Fog is found. All six lands are free!")
         },
     )
 
@@ -478,3 +498,12 @@ class Vm(app: Application) : AndroidViewModel(app) {
 }
 
 fun itemName(i: Item) = Content.itemName(i, RU)
+
+fun chapterTitle(n: Int) = when (n) {
+    1 -> tr("Пробуждение", "Awakening")
+    2 -> tr("Ветер перемен", "Wind of Change")
+    3 -> tr("Свет знаний", "Light of Knowledge")
+    4 -> tr("Тишина", "Silence")
+    5 -> tr("Ярмарка", "The Fair")
+    else -> tr("Сердце Тумана", "Heart of the Fog")
+}

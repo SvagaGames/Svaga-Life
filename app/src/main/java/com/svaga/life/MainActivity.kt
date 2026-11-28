@@ -79,17 +79,19 @@ fun App(vm: Vm = viewModel()) {
             var focus by rememberSaveable { mutableStateOf(false) }
             var settings by rememberSaveable { mutableStateOf(false) }
             var chronicle by rememberSaveable { mutableStateOf(false) }
+            var book by rememberSaveable { mutableStateOf(false) }
             when {
                 focus -> FocusScreen(vm) { focus = false }
                 settings -> SettingsScreen(vm) { settings = false }
                 chronicle -> ChronicleScreen(vm) { chronicle = false }
+                book -> StoryBookScreen(vm) { book = false }
                 else -> Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f)) {
                         when (tab) {
                             Tab.DAY -> DayScreen(vm, onFocus = { focus = true })
                             Tab.HERO -> HeroScreen(vm, onSettings = { settings = true }, onChronicle = { chronicle = true })
                             Tab.BOSSES -> BossesScreen(vm)
-                            Tab.MAP -> MapScreen(vm)
+                            Tab.MAP -> MapScreen(vm, onBook = { book = true })
                             Tab.SHOP -> ShopScreen(vm)
                         }
                     }
@@ -97,10 +99,12 @@ fun App(vm: Vm = viewModel()) {
                     BottomBar(tab) { tab = it }
                 }
             }
-            if (focus || settings || chronicle) BackHandler { focus = false; settings = false; chronicle = false }
+            if (focus || settings || chronicle || book) BackHandler { focus = false; settings = false; chronicle = false; book = false }
         }
         vm.levelUp?.let { LevelUpDialog(vm, it) }
         if (vm.perfectDay && vm.levelUp == null) PerfectDayDialog(vm)
+        val sc = vm.scene
+        if (sc != null && vm.levelUp == null && !vm.perfectDay) StoryDialog(vm, sc) { vm.sceneDone() }
         vm.toast?.let { t ->
             LaunchedEffect(t) {
                 delay(2600)
