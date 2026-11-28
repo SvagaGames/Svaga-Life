@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -53,6 +54,7 @@ class MainActivity : ComponentActivity() {
 enum class Tab(val icon: ImageVector, val ru: String, val en: String) {
     DAY(Icons.Filled.WbSunny, "День", "Day"),
     HERO(Icons.Filled.Person, "Герой", "Hero"),
+    BOSSES(Icons.Filled.Whatshot, "Боссы", "Bosses"),
     MAP(Icons.Filled.Map, "Карта", "Map"),
     SHOP(Icons.Filled.Storefront, "Лавка", "Shop"),
 }
@@ -80,6 +82,7 @@ fun App(vm: Vm = viewModel()) {
                         when (tab) {
                             Tab.DAY -> DayScreen(vm, onFocus = { focus = true })
                             Tab.HERO -> HeroScreen(vm, onSettings = { settings = true })
+                            Tab.BOSSES -> BossesScreen(vm)
                             Tab.MAP -> MapScreen(vm)
                             Tab.SHOP -> ShopScreen(vm)
                         }
@@ -115,7 +118,7 @@ private fun BottomBar(tab: Tab, onTab: (Tab) -> Unit) {
         Tab.entries.forEach { t ->
             val on = t == tab
             Column(
-                Modifier.clip(RoundedCornerShape(12.dp)).clickable { onTab(t) }.padding(horizontal = 14.dp, vertical = 6.dp),
+                Modifier.clip(RoundedCornerShape(12.dp)).clickable { onTab(t) }.padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(t.icon, null, tint = if (on) Cyan else Muted, modifier = Modifier.size(24.dp))

@@ -1,7 +1,12 @@
 package com.svaga.life
 
 import android.content.Context
+import com.svaga.life.core.Boss
 import com.svaga.life.core.Check
+import com.svaga.life.core.Item
+import com.svaga.life.core.Rarity
+import com.svaga.life.core.Rules
+import com.svaga.life.core.Slot
 import com.svaga.life.core.Event
 import com.svaga.life.core.GameState
 import com.svaga.life.core.Hero
@@ -63,6 +68,16 @@ class Store(ctx: Context) {
             put("swaps", JSONObject().apply { s.swaps.forEach { (d, n) -> put(d.toString(), n) } })
             put("seenLevel", s.seenLevel)
             put("granted", JSONArray(s.granted.toList()))
+            put("bosses", JSONArray(s.bosses.map { b ->
+                JSONObject().put("id", b.id).put("title", b.title).put("emoji", b.emoji).put("stat", b.stat?.code).put("hp", b.hp)
+                    .put("createdAt", b.createdAt).put("deadline", b.deadline?.toString()).put("defeatedAt", b.defeatedAt)
+            }))
+            put("items", JSONArray(s.items.map { i ->
+                JSONObject().put("id", i.id).put("slot", i.slot.code).put("rarity", i.rarity.code).put("stat", i.stat.code).put("base", i.base)
+            }))
+            put("equipped", JSONObject().apply { s.equipped.forEach { (k, v) -> put(k.code, v) } })
+            put("chests", s.chests)
+            put("chestLevel", s.chestLevel)
         }
 
         fun decode(o: JSONObject): GameState {
@@ -98,7 +113,22 @@ class Store(ctx: Context) {
                 swaps = (o.optJSONObject("swaps") ?: JSONObject()).let { sw -> sw.keys().asSequence().associate { LocalDate.parse(it) to sw.getInt(it) } },
                 seenLevel = o.optInt("seenLevel", 1),
                 granted = arr("granted").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() },
-            )
+                bosses = arr("bosses").list { b ->
+                    Boss(
+                        b.getString("id"), b.getString("title"), b.optString("emoji"), Stat.of(b.optString("stat")), b.getInt("hp"), b.optLong("createdAt"),
+                        b.optString("deadline").takeIf { it.length == 10 }?.let { LocalDate.parse(it) },
+                        if (b.has("defeatedAt") && !b.isNull("defeatedAt")) b.getLong("defeatedAt") else null,
+                    )
+                },
+                items = arr("items").list { i ->
+                    Item(i.getString("id"), Slot.of(i.optString("slot")) ?: Slot.HEAD, Rarity.of(i.optString("rarity")), Stat.of(i.optString("stat")) ?: Stat.STR, i.optInt("base"))
+                },
+                equipped = (o.optJSONObject("equipped") ?: JSONObject()).let { e -> e.keys().asSequence().mapNotNull { k -> Slot.of(k)?.let { it to e.getString(k) } }.toMap() },
+                chests = o.optInt("chests"),
+            ).let { st ->
+                // saves from 0.1 have no chest counter: start it at the current level, so old levels don't pour out chests
+                st.copy(chestLevel = if (o.has("chestLevel")) o.getInt("chestLevel") else Rules.heroLevel(st).level)
+            }
         }
     }
 }

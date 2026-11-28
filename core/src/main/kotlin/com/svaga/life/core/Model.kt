@@ -93,6 +93,37 @@ data class Reward(val id: String, val title: String, val emoji: String, val cost
 
 data class Purchase(val id: String, val rewardId: String, val title: String, val cost: Int, val at: Long)
 
+/** A big goal shown as a boss: every deed in its stat (or any, if [stat] is null) hits it for its XP. */
+data class Boss(
+    val id: String,
+    val title: String,
+    val emoji: String,
+    val stat: Stat?,
+    val hp: Int,
+    val createdAt: Long,
+    val deadline: LocalDate? = null,
+    val defeatedAt: Long? = null,
+)
+
+enum class Slot(val code: String) {
+    HEAD("head"), BODY("body"), WEAPON("weapon"), SHIELD("shield"), AMULET("amulet"), PET("pet");
+
+    companion object {
+        fun of(code: String?): Slot? = entries.firstOrNull { it.code == code }
+    }
+}
+
+enum class Rarity(val code: String, val bonus: Int) {
+    COMMON("common", 3), RARE("rare", 5), EPIC("epic", 7), LEGENDARY("legendary", 10);
+
+    companion object {
+        fun of(code: String?): Rarity = entries.firstOrNull { it.code == code } ?: COMMON
+    }
+}
+
+/** Gear: +[Rarity.bonus]% experience in [stat] while worn. */
+data class Item(val id: String, val slot: Slot, val rarity: Rarity, val stat: Stat, val base: Int)
+
 data class GameState(
     val hero: Hero? = null,
     val rituals: List<Ritual> = emptyList(),
@@ -105,4 +136,11 @@ data class GameState(
     val seenLevel: Int = 1,
     /** Chapter steps and titles already granted (codes). */
     val granted: Set<String> = emptySet(),
+    val bosses: List<Boss> = emptyList(),
+    val items: List<Item> = emptyList(),
+    val equipped: Map<Slot, String> = emptyMap(),
+    /** Unopened chests. */
+    val chests: Int = 0,
+    /** Levels whose chest was already given. */
+    val chestLevel: Int = 1,
 )

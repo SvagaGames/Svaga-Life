@@ -6,7 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.svaga.life.core.Boss
 import com.svaga.life.core.Check
+import com.svaga.life.core.Item
+import com.svaga.life.core.Slot
 import com.svaga.life.core.Content
 import com.svaga.life.core.Done
 import com.svaga.life.core.GameState
@@ -241,6 +244,36 @@ class Vm(app: Application) : AndroidViewModel(app) {
         if (state.purchases.lastOrNull()?.rewardId == r.id) toast = tr("Награда твоя: ${r.title} ${r.emoji}", "Enjoy: ${r.title} ${r.emoji}")
     }
 
+    // ---------------- bosses ----------------
+
+    fun addBoss(title: String, emoji: String, stat: Stat?, hp: Int) {
+        if (title.isBlank() || hp <= 0) return
+        val next = Rules.addBoss(state, Boss(newId(), title.trim(), emoji.ifBlank { "👹" }, stat, hp, System.currentTimeMillis()))
+        if (next === state) toast = tr("Одновременно можно сражаться с ${Rules.MAX_ACTIVE_BOSSES} боссами", "You can fight ${Rules.MAX_ACTIVE_BOSSES} bosses at once")
+        else commit(next)
+    }
+
+    fun defeatBoss(b: Boss) = apply(
+        Rules.defeatBoss(state, b, System.currentTimeMillis(), today, newId(), tr("Победа: ${b.title}", "Defeated: ${b.title}")),
+        tr("${b.emoji} повержен! Сундуки: +${Rules.chestsFor(b.hp)}", "${b.emoji} defeated! Chests: +${Rules.chestsFor(b.hp)}"),
+    )
+
+    fun dropBoss(b: Boss) = commit(Rules.removeBoss(state, b))
+
+    // ---------------- loot ----------------
+
+    var lastLoot by mutableStateOf<Item?>(null)
+
+    fun openChest() {
+        val r = Rules.openChest(state, (Math.random() * 10_000).toInt(), newId()) ?: return
+        commit(r.first)
+        lastLoot = r.second
+    }
+
+    fun equip(i: Item) = commit(Rules.equip(state, i))
+    fun unequip(slot: Slot) = commit(Rules.unequip(state, slot))
+    fun sell(i: Item) = commit(Rules.sell(state, i, System.currentTimeMillis(), today, newId(), tr("Продано: ", "Sold: ") + itemName(i)))
+
     fun svagaLine(): String {
         val done = state.events.count { it.day == today && (it.ritualId != null || it.questId != null) }
         val total = state.rituals.count { !it.archived } + Rules.QUESTS_PER_DAY
@@ -252,3 +285,5 @@ class Vm(app: Application) : AndroidViewModel(app) {
         return list[(today.toEpochDay() % list.size).toInt()].get(RU)
     }
 }
+
+fun itemName(i: Item) = Content.itemName(i, RU)

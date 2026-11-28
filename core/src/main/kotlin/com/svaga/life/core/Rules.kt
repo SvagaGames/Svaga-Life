@@ -95,13 +95,20 @@ object Rules {
 
     fun streakMultiplier(streak: Int): Double = 1.0 + streak.coerceAtMost(STREAK_MAX).toDouble() / STREAK_MAX
 
-    /** Splits [base] experience between [stats], applying source share, streak and class bonus. */
-    fun spread(base: Int, stats: List<Stat>, source: Source, multiplier: Double, cls: HeroClass?): Map<Stat, Int> {
+    /** Splits [base] experience between [stats], applying source share, streak, class and gear bonuses. */
+    fun spread(base: Int, stats: List<Stat>, source: Source, multiplier: Double, cls: HeroClass?, gear: Map<Stat, Int> = emptyMap()): Map<Stat, Int> {
         if (stats.isEmpty()) return emptyMap()
         val each = base * source.share * multiplier / stats.size
         return stats.distinct().associateWith { st ->
-            (each * (if (cls?.boosts(st) == true) 1 + CLASS_BONUS else 1.0)).roundToInt().coerceAtLeast(1)
+            val k = (if (cls?.boosts(st) == true) 1 + CLASS_BONUS else 1.0) + (gear[st] ?: 0) / 100.0
+            (each * k).roundToInt().coerceAtLeast(1)
         }
+    }
+
+    /** Percent bonus per stat from worn gear. */
+    fun gearBonus(s: GameState): Map<Stat, Int> {
+        val worn = s.equipped.values.toSet()
+        return s.items.filter { it.id in worn }.groupBy { it.stat }.mapValues { e -> e.value.sumOf { it.rarity.bonus } }
     }
 
     private fun manualToday(s: GameState, day: LocalDate) =
@@ -117,10 +124,13 @@ object Rules {
         return xp.mapValues { (it.value * k).roundToInt().coerceAtLeast(1) }
     }
 
+    /** Writes the event; every new hero level brings a chest. */
     private fun record(s: GameState, e: Event): Done {
         val before = heroLevel(s).level
-        val next = s.copy(events = s.events + e)
-        return Done(next, e, before, heroLevel(next).level)
+        var next = s.copy(events = s.events + e)
+        val after = heroLevel(next).level
+        if (after > next.chestLevel) next = next.copy(chests = next.chests + (after - next.chestLevel), chestLevel = after)
+        return Done(next, e, before, after)
     }
 
     /** Marks a ritual done for [day]. Automatic checks must pass [amount] at least the ritual's target. */
@@ -130,7 +140,7 @@ object Rules {
         if (doneOn(s, r.id, day)) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
         if (r.check != Check.MANUAL && source == Source.AUTO && amount < r.target) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
         val streakBefore = streak(s, r, day.minusDays(1))
-        val raw = spread(r.xp, r.stats, source, streakMultiplier(streakBefore + 1), s.hero.heroClass)
+        val raw = spread(r.xp, r.stats, source, streakMultiplier(streakBefore + 1), s.hero.heroClass, gearBonus(s))
         val xp = capManual(s, day, source, raw) ?: return Done(s, null, lvl, lvl, Refusal.DAILY_CAP)
         val total = xp.values.sum()
         return record(s, Event(id, day, now, ritualId = r.id, title = r.title, source = source, xp = xp, gold = total / 10, amount = amount))
@@ -140,7 +150,7 @@ object Rules {
         val lvl = heroLevel(s).level
         if (s.hero == null) return Done(s, null, lvl, lvl, Refusal.NO_HERO)
         if (questDoneOn(s, q.id, day)) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
-        val raw = spread(q.xp, listOf(q.stat), source, 1.0, s.hero.heroClass)
+        val raw = spread(q.xp, listOf(q.stat), source, 1.0, s.hero.heroClass, gearBonus(s))
         val xp = capManual(s, day, source, raw) ?: return Done(s, null, lvl, lvl, Refusal.DAILY_CAP)
         return record(s, Event(id, day, now, questId = q.id, title = title, source = source, xp = xp, gold = xp.values.sum() / 10))
     }
@@ -150,7 +160,7 @@ object Rules {
         val lvl = heroLevel(s).level
         if (s.hero == null) return Done(s, null, lvl, lvl, Refusal.NO_HERO)
         if (minutes < FOCUS_MIN_MINUTES) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
-        val xp = spread(minutes.coerceAtMost(120) * 2, listOf(stat), Source.TIMER, 1.0, s.hero.heroClass)
+        val xp = spread(minutes.coerceAtMost(120) * 2, listOf(stat), Source.TIMER, 1.0, s.hero.heroClass, gearBonus(s))
         return record(s, Event(id, day, now, title = title, source = Source.TIMER, xp = xp, gold = xp.values.sum() / 10, amount = minutes))
     }
 
@@ -230,4 +240,70 @@ object Rules {
     }
 
     private fun hourOf(at: Long): Int = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).hour
+
+    // ---------------- bosses ----------------
+
+    /** Damage dealt to a boss: experience earned in its stat (or all) since it appeared, until it fell. */
+    fun bossDamage(s: GameState, b: Boss): Int = s.events
+        .filter { it.at >= b.createdAt && (b.defeatedAt == null || it.at <= b.defeatedAt) }
+        .sumOf { e -> if (b.stat == null) e.totalXp else e.xp[b.stat] ?: 0 }
+
+    fun chestsFor(hp: Int) = when {
+        hp <= 600 -> 1
+        hp <= 2000 -> 2
+        else -> 3
+    }
+
+    const val MAX_ACTIVE_BOSSES = 3
+
+    fun addBoss(s: GameState, b: Boss): GameState =
+        if (s.bosses.count { it.defeatedAt == null } >= MAX_ACTIVE_BOSSES) s else s.copy(bosses = s.bosses + b)
+
+    /** Finishes a boss whose health is gone: chests and gold. */
+    fun defeatBoss(s: GameState, b: Boss, now: Long, day: LocalDate, id: String, title: String): Done {
+        val lvl = heroLevel(s).level
+        if (b.defeatedAt != null) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
+        if (bossDamage(s, b) < b.hp) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
+        val e = Event(id, day, now, title = title, source = Source.AUTO, xp = emptyMap(), gold = b.hp / 10)
+        val next = s.copy(
+            events = s.events + e,
+            bosses = s.bosses.map { if (it.id == b.id) it.copy(defeatedAt = now) else it },
+            chests = s.chests + chestsFor(b.hp),
+        )
+        return Done(next, e, lvl, lvl)
+    }
+
+    fun removeBoss(s: GameState, b: Boss): GameState = s.copy(bosses = s.bosses.filter { it.id != b.id })
+
+    // ---------------- loot ----------------
+
+    /** Opens one chest. [roll] is 0..9999 random: 2% legendary, 10% epic, 28% rare, the rest common. */
+    fun openChest(s: GameState, roll: Int, id: String): Pair<GameState, Item>? {
+        if (s.chests <= 0) return null
+        val r = Math.floorMod(roll, 10_000)
+        val rarity = when {
+            r < 200 -> Rarity.LEGENDARY
+            r < 1200 -> Rarity.EPIC
+            r < 4000 -> Rarity.RARE
+            else -> Rarity.COMMON
+        }
+        val slot = Slot.entries[Math.floorMod(roll / 7, Slot.entries.size)]
+        val stat = Stat.entries[Math.floorMod(roll / 41, Stat.entries.size)]
+        val item = Item(id, slot, rarity, stat, Math.floorMod(roll / 251, 3))
+        val worn = s.equipped[slot]
+        // the first item for an empty slot is put on right away
+        val eq = if (worn == null) s.equipped + (slot to id) else s.equipped
+        return s.copy(chests = s.chests - 1, items = s.items + item, equipped = eq) to item
+    }
+
+    fun equip(s: GameState, item: Item): GameState = s.copy(equipped = s.equipped + (item.slot to item.id))
+
+    fun unequip(s: GameState, slot: Slot): GameState = s.copy(equipped = s.equipped - slot)
+
+    /** Sells an item for gold (not the worn one). */
+    fun sell(s: GameState, item: Item, now: Long, day: LocalDate, id: String, title: String): GameState {
+        if (s.equipped[item.slot] == item.id) return s
+        val e = Event(id, day, now, title = title, source = Source.AUTO, xp = emptyMap(), gold = item.rarity.bonus * 10)
+        return s.copy(items = s.items.filter { it.id != item.id }, events = s.events + e)
+    }
 }

@@ -1,0 +1,4 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- fox head silhouette for the status bar -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M3,3l5,5h8l5,-5v9l-3,4l-3,2h-6l-3,-2l-3,-4z"/>
+</vector>

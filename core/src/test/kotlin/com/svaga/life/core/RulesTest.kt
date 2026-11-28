@@ -121,4 +121,46 @@ class RulesTest {
         assertEquals(2, d.levelAfter)
         assertTrue(d.leveledUp)
     }
+
+    @Test fun levelUpGivesChest() {
+        val d = Rules.focus(base(), Stat.CRA, 60, d0, 0, id(), "Фокус")
+        assertEquals(1, d.state.chests)
+        assertEquals(2, d.state.chestLevel)
+    }
+
+    @Test fun bossTakesDamageFromItsStatOnly() {
+        val boss = Boss("b", "Дракон", "🐉", Stat.CRA, 200, createdAt = 10)
+        var s = Rules.addBoss(base(), boss)
+        s = Rules.focus(s, Stat.INT, 60, d0, 5, id(), "до босса").state // before it appeared
+        s = Rules.focus(s, Stat.INT, 60, d0, 20, id(), "ум").state // other stat
+        assertEquals(0, Rules.bossDamage(s, boss))
+        s = Rules.focus(s, Stat.CRA, 60, d0, 30, id(), "мастерство").state
+        assertEquals(120, Rules.bossDamage(s, boss))
+        assertEquals(Refusal.NOT_REACHED, Rules.defeatBoss(s, boss, 40, d0, id(), "x").refused)
+        s = Rules.focus(s, Stat.CRA, 60, d0, 50, id(), "мастерство").state
+        val chestsBefore = s.chests
+        val d = Rules.defeatBoss(s, s.bosses.first(), 60, d0, id(), "Победа")
+        assertNull(d.refused)
+        assertEquals(chestsBefore + 1, d.state.chests)
+        assertEquals(20, d.event!!.gold)
+        assertEquals(Refusal.ALREADY_DONE, Rules.defeatBoss(d.state, d.state.bosses.first(), 70, d0, id(), "x").refused)
+    }
+
+    @Test fun lootAndGearBonus() {
+        var s = base().copy(chests = 2)
+        val (s1, item) = Rules.openChest(s, 100, "i1")!! // roll 100 -> legendary
+        assertEquals(Rarity.LEGENDARY, item.rarity)
+        assertEquals(1, s1.chests)
+        assertEquals("i1", s1.equipped[item.slot]) // empty slot: worn at once
+        s = s1
+        val bonus = Rules.gearBonus(s)
+        assertEquals(10, bonus[item.stat])
+        // a quest in that stat gets +10%
+        val q = Quest("t", item.stat, 100, "x", Text2("", ""))
+        assertEquals(88, Rules.completeQuest(s, q, d0, Source.MANUAL, 0, id(), "t").event!!.totalXp) // 100*0.8*1.1
+        assertNull(Rules.openChest(s.copy(chests = 0), 5, "i2"))
+        val (s2, second) = Rules.openChest(s, 9999 - (9999 % 7) , "i2")!!
+        assertEquals(Rarity.COMMON, second.rarity)
+        assertTrue(Rules.sell(s2, item, 0, d0, id(), "sell").items.any { it.id == "i1" }) // worn: not sold
+    }
 }

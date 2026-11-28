@@ -111,4 +111,34 @@ object Content {
     /** Hero looks: race codes and palette. */
     val RACES = listOf("fox", "human", "wolf", "cat")
     val COLORS = listOf(0xFFFF8A3D, 0xFF3EE0FF, 0xFFB98BFF, 0xFF3DDC84, 0xFFFF5A6A, 0xFFFFD36A)
+
+    /** Item names: three bases per slot, plus "of <stat>". */
+    val ITEM_BASES = mapOf(
+        Slot.HEAD to listOf(Text2("Шапка", "Cap"), Text2("Шлем", "Helm"), Text2("Капюшон", "Hood")),
+        Slot.BODY to listOf(Text2("Куртка", "Jacket"), Text2("Доспех", "Armor"), Text2("Плащ", "Cloak")),
+        Slot.WEAPON to listOf(Text2("Меч", "Sword"), Text2("Посох", "Staff"), Text2("Лук", "Bow")),
+        Slot.SHIELD to listOf(Text2("Щит", "Shield"), Text2("Баклер", "Buckler"), Text2("Эгида", "Aegis")),
+        Slot.AMULET to listOf(Text2("Амулет", "Amulet"), Text2("Кольцо", "Ring"), Text2("Талисман", "Charm")),
+        Slot.PET to listOf(Text2("Ёжик", "Hedgehog"), Text2("Совёнок", "Owlet"), Text2("Лисёнок", "Fox kit")),
+    )
+    val ITEM_EMOJI = mapOf(Slot.HEAD to "🪖", Slot.BODY to "🥋", Slot.WEAPON to "🗡️", Slot.SHIELD to "🛡️", Slot.AMULET to "📿", Slot.PET to "🦔")
+    val STAT_OF = mapOf(
+        Stat.STR to Text2("силы", "of Strength"), Stat.AGI to Text2("ловкости", "of Agility"), Stat.INT to Text2("ума", "of Mind"),
+        Stat.SPI to Text2("духа", "of Spirit"), Stat.CHA to Text2("обаяния", "of Charm"), Stat.CRA to Text2("мастерства", "of Mastery"),
+    )
+
+    fun itemName(i: Item, ru: Boolean): String =
+        ITEM_BASES.getValue(i.slot)[i.base.coerceIn(0, 2)].get(ru) + " " + STAT_OF.getValue(i.stat).get(ru)
+
+    /** Ready-made bosses: big goals with a picture. */
+    data class BossTemplate(val code: String, val emoji: String, val stat: Stat?, val hp: Int, val title: Text2)
+
+    val BOSSES = listOf(
+        BossTemplate("troll", "🧌", Stat.STR, 1500, Text2("Каменный тролль Лени: месяц тренировок", "Stone Troll of Sloth: a month of workouts")),
+        BossTemplate("whirl", "🌪️", Stat.AGI, 2000, Text2("Вихрь-Сидень: 300 000 шагов", "The Couch Whirl: 300,000 steps")),
+        BossTemplate("sphinx", "🦁", Stat.INT, 1500, Text2("Сфинкс Отвлечения: прочитать книгу", "Sphinx of Distraction: read a book")),
+        BossTemplate("shadow", "🌑", Stat.SPI, 1000, Text2("Тень Бессонницы: режим сна", "Shadow of Insomnia: a sleep routine")),
+        BossTemplate("gargoyle", "🗿", Stat.CHA, 800, Text2("Горгулья Одиночества: чаще видеться с друзьями", "Gargoyle of Loneliness: see friends more")),
+        BossTemplate("dragon", "🐉", Stat.CRA, 5000, Text2("Дракон Прокрастинации: закончить проект", "Dragon of Procrastination: finish a project")),
+    )
 }

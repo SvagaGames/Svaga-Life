@@ -99,6 +99,8 @@ fun HeroScreen(vm: Vm, onSettings: () -> Unit) {
             }
         }
 
+        GearSection(vm)
+
         // ---------- class ----------
         Section(tr("Класс", "Class"))
         if (lv.level < HeroClass.UNLOCK_LEVEL) {
@@ -414,7 +416,9 @@ fun SettingsScreen(vm: Vm, onClose: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
         PixelButton(tr("СОХРАНИТЬ", "SAVE"), { vm.rename(name); vm.restyle(race, color); onClose() }, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
+        ReminderSettings()
+        Spacer(Modifier.height(24.dp))
         Card(Modifier.fillMaxWidth()) {
             Body("Svaga Life ${BuildConfig.VERSION_NAME} (${tr("сборка", "build")} ${BuildConfig.VERSION_CODE})", weight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
@@ -434,4 +438,36 @@ fun SettingsScreen(vm: Vm, onClose: () -> Unit) {
         confirmButton = { TextButton({ reset = false; vm.resetGame(); onClose() }) { Text(tr("Удалить", "Delete"), color = Red) } },
         dismissButton = { TextButton({ reset = false }) { Text(tr("Отмена", "Cancel"), color = Muted) } },
     )
+}
+
+@Composable
+private fun ReminderSettings() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Reminders.enabled(ctx)) }
+    var hour by remember { mutableIntStateOf(Reminders.hour(ctx)) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        on = ok
+        Reminders.set(ctx, ok, hour)
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Body(tr("Напоминание о ритуалах", "Ritual reminder"), weight = FontWeight.SemiBold)
+                Small(tr("Раз в день, только если что-то осталось", "Once a day, only if something is left"))
+            }
+            androidx.compose.material3.Switch(
+                checked = on,
+                onCheckedChange = { v ->
+                    if (v && !Reminders.canNotify(ctx) && android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    else { on = v; Reminders.set(ctx, v, hour) }
+                },
+            )
+        }
+        if (on) {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(9, 13, 19, 21).forEach { h -> Chip("$h:00", hour == h, { hour = h; Reminders.set(ctx, true, h) }) }
+            }
+        }
+    }
 }
