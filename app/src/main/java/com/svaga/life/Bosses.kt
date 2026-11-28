@@ -76,6 +76,7 @@ fun BossesScreen(vm: Vm) {
             Spacer(Modifier.height(8.dp))
             PixelButton(tr("+ ВЫЗВАТЬ БОССА", "+ SUMMON A BOSS"), { adding = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Red)
         }
+        PartySection(vm)
         if (beaten.isNotEmpty()) {
             Section(tr("Повержены", "Defeated"))
             beaten.reversed().forEach { b ->

@@ -210,15 +210,82 @@ object Rules {
 
     const val CHAPTER1_XP = 1000
 
-    fun claimChapter1(s: GameState, day: LocalDate, now: Long, id: String, title: String): Done {
-        val lvl = heroLevel(s).level
-        if ("chapter1" in s.granted) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
-        if (!chapter1(s).all { it.done }) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
-        val each = CHAPTER1_XP / Stat.entries.size
-        val e = Event(id, day, now, title = title, source = Source.AUTO, xp = Stat.entries.associateWith { each }, gold = 200)
-        val d = record(s, e)
-        return d.copy(state = d.state.copy(granted = d.state.granted + "chapter1"))
+    /** The longest run of days in a row on which one ritual was done (over all time). */
+    fun longestStreak(s: GameState): Int = s.events.filter { it.ritualId != null }.groupBy { it.ritualId }.values.maxOfOrNull { evs ->
+        val days = evs.map { it.day.toEpochDay() }.toSortedSet()
+        var best = 0
+        var run = 0
+        var prev = Long.MIN_VALUE
+        for (d in days) {
+            run = if (d == prev + 1) run + 1 else 1
+            best = maxOf(best, run)
+            prev = d
+        }
+        best
+    } ?: 0
+
+    /** Chapter 2 "Windy Steppes" (agility): walking and a first boss. */
+    fun chapter2(s: GameState): List<Step> {
+        val walked = s.events.filter { e -> s.rituals.any { it.id == e.ritualId && it.check == Check.STEPS } }.sumOf { it.amount }
+        return listOf(
+            Step("streak3", longestStreak(s) >= 3),
+            Step("walk50k", walked >= 50_000),
+            Step("agi3", (statLevels(s)[Stat.AGI]?.level ?: 1) >= 3),
+            Step("boss1", s.bosses.any { it.defeatedAt != null }),
+            Step("level6", heroLevel(s).level >= 6),
+        )
     }
+
+    /** Chapter 3 "Star Library" (intellect): deep focus and a week-long habit. */
+    fun chapter3(s: GameState): List<Step> = listOf(
+        Step("focus5x25", s.events.count { it.source == Source.TIMER && it.amount >= 25 } >= 5),
+        Step("int4", (statLevels(s)[Stat.INT]?.level ?: 1) >= 4),
+        Step("streak7", longestStreak(s) >= 7),
+        Step("gear2", s.equipped.size >= 2),
+        Step("level9", heroLevel(s).level >= 9),
+    )
+
+    fun chapter(n: Int, s: GameState): List<Step> = when (n) {
+        1 -> chapter1(s)
+        2 -> chapter2(s)
+        3 -> chapter3(s)
+        else -> emptyList()
+    }
+
+    const val CHAPTERS = 3
+    fun chapterXp(n: Int) = when (n) { 1 -> CHAPTER1_XP; 2 -> 1500; else -> 2000 }
+    fun chapterGold(n: Int) = 100 + n * 100
+
+    /** A chapter opens when the one before it is claimed. */
+    fun chapterOpen(n: Int, s: GameState) = n == 1 || "chapter${n - 1}" in s.granted
+
+    fun claimChapter(n: Int, s: GameState, day: LocalDate, now: Long, id: String, title: String): Done {
+        val lvl = heroLevel(s).level
+        val code = "chapter$n"
+        if (code in s.granted) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
+        if (!chapterOpen(n, s) || !chapter(n, s).all { it.done }) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
+        val each = chapterXp(n) / Stat.entries.size
+        val e = Event(id, day, now, title = title, source = Source.AUTO, xp = Stat.entries.associateWith { each }, gold = chapterGold(n))
+        val d = record(s, e)
+        // chapters after the first also give a chest
+        val extra = if (n > 1) 1 else 0
+        return d.copy(state = d.state.copy(granted = d.state.granted + code, chests = d.state.chests + extra))
+    }
+
+    const val PARTY_CHESTS = 2
+    const val PARTY_GOLD = 150
+
+    /** A boss beaten together with friends: chests and gold for each member, once per party. */
+    fun claimParty(s: GameState, partyId: String, day: LocalDate, now: Long, id: String, title: String): Done {
+        val lvl = heroLevel(s).level
+        val code = "party:$partyId"
+        if (code in s.granted) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
+        val e = Event(id, day, now, title = title, source = Source.AUTO, xp = emptyMap(), gold = PARTY_GOLD)
+        val next = s.copy(events = s.events + e, granted = s.granted + code, chests = s.chests + PARTY_CHESTS)
+        return Done(next, e, lvl, lvl, null)
+    }
+
+    fun claimChapter1(s: GameState, day: LocalDate, now: Long, id: String, title: String): Done = claimChapter(1, s, day, now, id, title)
 
     // ---------------- titles ----------------
 
@@ -231,6 +298,8 @@ object Rules {
                 "focused" -> s.events.count { it.source == Source.TIMER } >= 10
                 "walker" -> s.events.filter { e -> s.rituals.any { it.id == e.ritualId && it.check == Check.STEPS } }.sumOf { it.amount } >= 100_000
                 "awakened" -> "chapter1" in s.granted
+                "wanderer" -> "chapter2" in s.granted
+                "scholar" -> "chapter3" in s.granted
                 "balanced" -> statLevels(s).values.all { it.level >= 5 }
                 "hero10" -> heroLevel(s).level >= 10
                 else -> false

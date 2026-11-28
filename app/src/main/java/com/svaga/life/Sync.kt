@@ -10,6 +10,12 @@ import java.net.URL
 /** The same server and the same accounts as Svaga Archive (Svaga ID). */
 const val SVAGA_API = "https://45-151-106-142.sslip.io:8443"
 
+data class PartyMember(val id: String, val displayName: String, val heroName: String?, val race: String?, val level: Int, val damage: Int)
+data class Party(
+    val id: String, val title: String, val emoji: String, val hp: Int, val damage: Int, val status: String,
+    val isOwner: Boolean, val deadline: String, val members: List<PartyMember>,
+)
+
 class ApiError(val status: Int, val code: String, val body: JSONObject?) : Exception(code)
 
 data class Friend(val id: String, val displayName: String, val heroName: String, val level: Int, val heroClass: String?, val race: String?, val streak: Int)
@@ -156,5 +162,32 @@ class Sync(ctx: Context) {
             Friend(f.getString("id"), s("displayName") ?: "?", s("name") ?: s("displayName") ?: "?", f.optInt("level", 1),
                 s("heroClass"), s("race"), f.optInt("streak"))
         }
+    }
+
+    // ------------------------------------------------------------ party boss
+
+    private fun party(o: JSONObject?): Party? = o?.let { p ->
+        val m = p.optJSONArray("members")
+        fun JSONObject.s(k: String) = optString(k).takeIf { it.isNotBlank() && it != "null" }
+        Party(
+            p.getString("id"), p.optString("title"), p.optString("emoji", "🐉"), p.optInt("hp"), p.optInt("damage"), p.optString("status"),
+            p.optBoolean("isOwner"), p.optString("deadline"),
+            (0 until (m?.length() ?: 0)).map { i ->
+                val x = m!!.getJSONObject(i)
+                PartyMember(x.getString("id"), x.s("displayName") ?: "?", x.s("heroName"), x.s("race"), x.optInt("level", 1), x.optInt("damage"))
+            },
+        )
+    }
+
+    fun party(): Party? = party(call("GET", "/v1/life/party").optJSONObject("party"))
+
+    fun createParty(title: String, emoji: String, hp: Int, days: Int): Party? =
+        party(call("POST", "/v1/life/party", JSONObject().put("title", title).put("emoji", emoji).put("hp", hp).put("days", days)).optJSONObject("party"))
+
+    fun addMember(partyId: String, userId: String): Party? =
+        party(call("POST", "/v1/life/party/$partyId/members", JSONObject().put("userId", userId)).optJSONObject("party"))
+
+    fun leaveParty(partyId: String) {
+        call("DELETE", "/v1/life/party/$partyId/members/me")
     }
 }

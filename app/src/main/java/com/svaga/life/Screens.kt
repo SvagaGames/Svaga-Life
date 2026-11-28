@@ -176,43 +176,70 @@ private fun stepName(code: String) = when (code) {
     "level3" -> tr("Дойди до 3 уровня", "Reach level 3")
     "focus25" -> tr("Фокус-сессия 25 минут", "A 25-minute focus session")
     "steps7000" -> tr("7 000 шагов за день (ритуал шагов)", "7,000 steps in a day (steps ritual)")
-    else -> tr("Все 3 задания дня за один день", "All 3 daily quests in one day")
+    "quests3" -> tr("Все 3 задания дня за один день", "All 3 daily quests in one day")
+    "streak3" -> tr("Серия 3 дня подряд по одному ритуалу", "A 3-day streak on one ritual")
+    "walk50k" -> tr("Пройди 50 000 шагов (ритуал шагов)", "Walk 50,000 steps (steps ritual)")
+    "agi3" -> tr("Ловкость 3 уровня", "Agility level 3")
+    "boss1" -> tr("Победи первого босса", "Defeat your first boss")
+    "level6" -> tr("Дойди до 6 уровня", "Reach level 6")
+    "focus5x25" -> tr("5 фокус-сессий по 25+ минут", "5 focus sessions of 25+ minutes")
+    "int4" -> tr("Интеллект 4 уровня", "Intellect level 4")
+    "streak7" -> tr("Серия 7 дней подряд", "A 7-day streak")
+    "gear2" -> tr("Надень 2 предмета снаряжения", "Wear 2 pieces of gear")
+    "level9" -> tr("Дойди до 9 уровня", "Reach level 9")
+    else -> code
+}
+
+private fun chapterName(n: Int) = when (n) {
+    1 -> tr("ГЛАВА 1 · ПРОБУЖДЕНИЕ", "CHAPTER 1 · AWAKENING")
+    2 -> tr("ГЛАВА 2 · ВЕТЕР ПЕРЕМЕН", "CHAPTER 2 · WIND OF CHANGE")
+    else -> tr("ГЛАВА 3 · СВЕТ ЗНАНИЙ", "CHAPTER 3 · LIGHT OF KNOWLEDGE")
 }
 
 @Composable
 fun MapScreen(vm: Vm) {
     val s = vm.state
-    val steps = Rules.chapter1(s)
-    val claimed = "chapter1" in s.granted
+    // the first land whose chapter is not claimed yet is the one in play
+    val current = (1..Rules.CHAPTERS).firstOrNull { "chapter$it" !in s.granted }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         H1(tr("КАРТА", "MAP"), Modifier.padding(16.dp))
-        Dialogue(tr(
-            "Туман Безделья накрыл шесть земель. Каждая глава освобождает одну — начнём с гор.",
-            "The Fog of Idleness covers six lands. Each chapter frees one — let's start with the mountains.",
-        ), Modifier.padding(horizontal = 16.dp))
+        Dialogue(when (current) {
+            1 -> tr("Туман Безделья накрыл шесть земель. Каждая глава освобождает одну — начнём с гор.",
+                "The Fog of Idleness covers six lands. Each chapter frees one — let's start with the mountains.")
+            2 -> tr("Горы свободны! Дальше Ветреные степи: там нужны ноги и первая победа над боссом.",
+                "The mountains are free! Next, the Windy Steppes: you'll need your legs and a first boss win.")
+            3 -> tr("Степи дышат! Звёздная библиотека ждёт тех, кто умеет сосредоточиться.",
+                "The steppes breathe again! The Star Library awaits those who can focus.")
+            else -> tr("Три земли свободны. Остальные откроются в следующих обновлениях — туман уже редеет.",
+                "Three lands are free. The rest open in coming updates — the fog is already thinning.")
+        }, Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.height(12.dp))
         LANDS.forEachIndexed { i, land ->
-            val first = i == 0
+            val n = i + 1
+            val hasChapter = n <= Rules.CHAPTERS
+            val claimed = "chapter$n" in s.granted
+            val open = hasChapter && Rules.chapterOpen(n, s)
             val lk = look(land.stat)
             val shape = RoundedCornerShape(18.dp)
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(shape)
-                    .background(Brush.linearGradient(listOf(lk.color.copy(alpha = if (first) 0.28f else 0.08f), Panel)))
-                    .border(1.dp, if (first) lk.color else Line, shape).padding(14.dp),
+                    .background(Brush.linearGradient(listOf(lk.color.copy(alpha = if (open) 0.28f else 0.08f), Panel)))
+                    .border(1.dp, if (open && !claimed) lk.color else Line, shape).padding(14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(land.emoji, fontSize = 28.sp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Body(tr(land.ru, land.en), weight = FontWeight.Bold, color = if (first) Ink else Muted)
+                        Body(tr(land.ru, land.en), weight = FontWeight.Bold, color = if (open) Ink else Muted)
                         Small(lk.emoji + " " + lk.name + " · " + tr("босс: ", "boss: ") + tr(land.bossRu, land.bossEn))
                     }
-                    if (!first) Icon(Icons.Filled.Lock, null, tint = Muted)
+                    if (!open) Icon(Icons.Filled.Lock, null, tint = Muted)
                     else if (claimed) Text("✅", fontSize = 20.sp)
                 }
-                if (first) {
+                if (open && !claimed) {
+                    val steps = Rules.chapter(n, s)
                     Spacer(Modifier.height(10.dp))
-                    Text(tr("ГЛАВА 1 · ПРОБУЖДЕНИЕ", "CHAPTER 1 · AWAKENING"), color = Gold, fontSize = 9.sp, fontFamily = Pixel)
+                    Text(chapterName(n), color = Gold, fontSize = 9.sp, fontFamily = Pixel)
                     Spacer(Modifier.height(8.dp))
                     steps.forEach { st ->
                         Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -222,14 +249,20 @@ fun MapScreen(vm: Vm) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    if (claimed) Small(tr("Глава пройдена. Глава 2 — в обновлении 1.1.", "Chapter complete. Chapter 2 comes in update 1.1."), color = Green)
-                    else PixelButton(
-                        tr("ЗАБРАТЬ НАГРАДУ · +${Rules.CHAPTER1_XP}", "CLAIM REWARD · +${Rules.CHAPTER1_XP}"), { vm.claimChapter1() },
+                    val chest = if (n > 1) tr(" · 🎁", " · 🎁") else ""
+                    PixelButton(
+                        tr("ЗАБРАТЬ НАГРАДУ · +${Rules.chapterXp(n)}$chest", "CLAIM REWARD · +${Rules.chapterXp(n)}$chest"), { vm.claimChapter(n) },
                         Modifier.fillMaxWidth(), color = Gold, enabled = steps.all { it.done },
                     )
+                } else if (claimed) {
+                    Spacer(Modifier.height(6.dp))
+                    Small(tr("Земля свободна от тумана.", "This land is free of fog."), color = Green)
                 } else {
                     Spacer(Modifier.height(6.dp))
-                    Small(tr("Скрыто туманом. Откроется в следующих главах.", "Hidden in fog. Opens in later chapters."))
+                    Small(
+                        if (hasChapter) tr("Откроется после предыдущей главы.", "Opens after the previous chapter.")
+                        else tr("Скрыто туманом. Откроется в следующих обновлениях.", "Hidden in fog. Opens in later updates."),
+                    )
                 }
             }
         }

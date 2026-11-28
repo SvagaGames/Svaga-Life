@@ -83,6 +83,8 @@ object Content {
     val TITLES = listOf(
         Title("first_step", "🌱", Text2("Первый шаг", "First step"), Text2("Сделай первое дело", "Do your first deed")),
         Title("awakened", "🌅", Text2("Пробудившийся", "Awakened"), Text2("Пройди Главу 1", "Finish Chapter 1")),
+        Title("wanderer", "🌾", Text2("Странник степей", "Steppe Wanderer"), Text2("Пройди Главу 2", "Finish Chapter 2")),
+        Title("scholar", "📚", Text2("Звёздный книжник", "Star Scholar"), Text2("Пройди Главу 3", "Finish Chapter 3")),
         Title("focused", "⏱️", Text2("Сосредоточенный", "Focused"), Text2("10 сессий фокуса", "10 focus sessions")),
         Title("early_bird", "🐦", Text2("Ранняя пташка", "Early bird"), Text2("10 дел до 7 утра", "10 deeds before 7 am")),
         Title("walker", "👣", Text2("Ходок", "Walker"), Text2("100 000 шагов в ритуалах", "100,000 steps in rituals")),

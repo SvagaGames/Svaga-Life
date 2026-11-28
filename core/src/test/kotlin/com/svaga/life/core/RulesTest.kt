@@ -115,6 +115,30 @@ class RulesTest {
         assertTrue("awakened" in Rules.titles(c.state))
     }
 
+    @Test fun laterChaptersOpenInOrder() {
+        var s = base()
+        assertTrue(!Rules.chapterOpen(2, s))
+        assertEquals(Refusal.NOT_REACHED, Rules.claimChapter(2, s, d0, 0, id(), "Глава 2").refused)
+        // a week of reading in a row gives the 3- and 7-day streak steps
+        for (i in 0 until 7) s = Rules.completeRitual(s, read, d0.plusDays(i.toLong()), Source.PHOTO, 0, id()).state
+        assertTrue(Rules.longestStreak(s) >= 7)
+        assertTrue(Rules.chapter2(s).first { it.code == "streak3" }.done)
+        assertTrue(Rules.chapter3(s).first { it.code == "streak7" }.done)
+        // pretend chapter 1 is claimed and everything for chapter 2 is reached
+        s = s.copy(granted = s.granted + "chapter1", rituals = listOf(read, steps.copy(target = 7000)))
+        for (i in 0 until 8) s = Rules.completeRitual(s, s.rituals[1], d0.plusDays(10L + i), Source.AUTO, 0, id(), amount = 7000).state
+        s = Rules.addBoss(s, Boss("b", "Лень", "👹", null, 100, 0))
+        s = Rules.defeatBoss(s, s.bosses[0], 1, d0, id(), "Победа").let { if (it.refused == null) it.state else s }
+        while ((Rules.statLevels(s)[Stat.AGI]?.level ?: 1) < 3 || Rules.heroLevel(s).level < 6) s = Rules.focus(s, Stat.AGI, 120, d0, 0, id(), "Фокус").state
+        assertTrue(Rules.chapter2(s).all { it.done }, Rules.chapter2(s).toString())
+        val chests = s.chests
+        val c = Rules.claimChapter(2, s, d0, 0, id(), "Глава 2")
+        assertNull(c.refused)
+        assertTrue(c.state.chests >= chests + 1) // +1 for the chapter, more if the reward levels the hero up
+        assertTrue("wanderer" in Rules.titles(c.state))
+        assertTrue(Rules.chapterOpen(3, c.state))
+    }
+
     @Test fun levelUpIsReported() {
         val d = Rules.focus(base(), Stat.CRA, 60, d0, 0, id(), "Фокус")
         assertEquals(1, d.levelBefore)

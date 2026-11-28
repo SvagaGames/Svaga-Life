@@ -78,6 +78,46 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var friends by mutableStateOf<List<Friend>>(emptyList())
         private set
     private var pushJob: Job? = null
+    var party by mutableStateOf<Party?>(null)
+        private set
+
+    private fun partyError(e: Exception) = when ((e as? ApiError)?.code) {
+        "already_in_party" -> tr("Этот герой уже сражается в другой компании", "This hero is already in another party")
+        "party_full" -> tr("В компании уже 5 героев", "The party already has 5 heroes")
+        "no_hero" -> tr("У друга ещё нет героя в облаке", "Your friend has no hero in the cloud yet")
+        "not_friends" -> tr("Позвать можно только друзей", "You can only invite friends")
+        "party_over" -> tr("Бой уже закончен", "The fight is already over")
+        null -> tr("Нет связи с сервером", "Can't reach the server")
+        else -> tr("Сервер ответил: ${(e as ApiError).code}", "Server said: ${(e as ApiError).code}")
+    }
+
+    /** Runs a party request; the hero is saved first, so the server counts the newest experience. */
+    private fun partyCall(block: () -> Party?) {
+        viewModelScope.launch {
+            try {
+                val local = state
+                withContext(Dispatchers.IO) { runCatching { sync.syncNow(local) } }
+                party = withContext(Dispatchers.IO) { block() }
+                claimPartyIfWon()
+            } catch (e: Exception) {
+                toast = partyError(e)
+            }
+        }
+    }
+
+    fun refreshParty() = partyCall { sync.party() }
+    fun createParty(title: String, emoji: String, hp: Int, days: Int) = partyCall { sync.createParty(title, emoji, hp, days) }
+    fun inviteToParty(f: Friend) { val p = party ?: return; partyCall { sync.addMember(p.id, f.id) } }
+    fun leaveParty() { val p = party ?: return; partyCall { sync.leaveParty(p.id); sync.party() } }
+
+    private fun claimPartyIfWon() {
+        val p = party ?: return
+        if (p.status != "defeated" || "party:${p.id}" in state.granted) return
+        apply(
+            Rules.claimParty(state, p.id, today, System.currentTimeMillis(), newId(), tr("Победа компании: ${p.title}", "Party win: ${p.title}")),
+            tr("${p.emoji} повержен всей компанией! Сундуки: +${Rules.PARTY_CHESTS}", "${p.emoji} beaten by the party! Chests: +${Rules.PARTY_CHESTS}"),
+        )
+    }
 
     /** Changes are sent a few seconds after the last tap, so a burst of ticks is one request. */
     private fun schedulePush() {
@@ -103,7 +143,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 val local = state
                 val remote = withContext(Dispatchers.IO) { sync.syncNow(local) }
                 if (remote != null) adopt(remote)
-                if (loadFriends) friends = withContext(Dispatchers.IO) { sync.friends() }
+                if (loadFriends) {
+                    friends = withContext(Dispatchers.IO) { sync.friends() }
+                    party = withContext(Dispatchers.IO) { sync.party() }
+                    claimPartyIfWon()
+                }
                 syncError = null
             } catch (e: ApiError) {
                 syncError = e.code
@@ -139,6 +183,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         sync.signOut()
         signedIn = false
         friends = emptyList()
+        party = null
     }
 
     private fun apply(d: Done, okText: String? = null) {
@@ -309,9 +354,17 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     // ---------------- chapter & shop ----------------
 
-    fun claimChapter1() = apply(
-        Rules.claimChapter1(state, today, System.currentTimeMillis(), newId(), tr("Глава 1: Пробуждение", "Chapter 1: Awakening")),
-        tr("Глава 1 пройдена! Кузничные горы свободны от тумана.", "Chapter 1 complete! The Forge Mountains are free of fog."),
+    fun claimChapter(n: Int) = apply(
+        Rules.claimChapter(n, state, today, System.currentTimeMillis(), newId(), when (n) {
+            1 -> tr("Глава 1: Пробуждение", "Chapter 1: Awakening")
+            2 -> tr("Глава 2: Ветер перемен", "Chapter 2: Wind of Change")
+            else -> tr("Глава 3: Свет знаний", "Chapter 3: Light of Knowledge")
+        }),
+        when (n) {
+            1 -> tr("Глава 1 пройдена! Кузничные горы свободны от тумана.", "Chapter 1 complete! The Forge Mountains are free of fog.")
+            2 -> tr("Глава 2 пройдена! Ветреные степи свободны. В награду — сундук.", "Chapter 2 complete! The Windy Steppes are free. A chest is yours.")
+            else -> tr("Глава 3 пройдена! Звёздная библиотека сияет. В награду — сундук.", "Chapter 3 complete! The Star Library shines. A chest is yours.")
+        },
     )
 
     fun addReward(title: String, emoji: String, cost: Int) {
