@@ -139,6 +139,13 @@ class RulesTest {
         assertTrue(Rules.chapterOpen(3, c.state))
     }
 
+    @Test fun foundersAreHeroesOfTheFirstSeason() {
+        val s = base()
+        val h = s.hero!!
+        assertTrue("founder" in Rules.titles(s.copy(hero = h.copy(createdDay = LocalDate.of(2026, 12, 1)))))
+        assertTrue("founder" !in Rules.titles(s.copy(hero = h.copy(createdDay = LocalDate.of(2027, 3, 1)))))
+    }
+
     @Test fun levelUpIsReported() {
         val d = Rules.focus(base(), Stat.CRA, 60, d0, 0, id(), "Фокус")
         assertEquals(1, d.levelBefore)

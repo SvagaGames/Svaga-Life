@@ -29,8 +29,8 @@ android {
         applicationId = "com.svaga.life"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "1.0"
     }
 
     if (hasKey) {

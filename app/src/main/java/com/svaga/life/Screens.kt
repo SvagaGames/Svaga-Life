@@ -434,6 +434,12 @@ fun SettingsScreen(vm: Vm, onClose: () -> Unit) {
     var race by remember { mutableStateOf(h.race) }
     var color by remember { mutableIntStateOf(h.color) }
     var reset by remember { mutableStateOf(false) }
+    var privacy by remember { mutableStateOf(false) }
+    if (privacy) {
+        androidx.activity.compose.BackHandler { privacy = false }
+        PrivacyScreen { privacy = false }
+        return
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             H1(tr("НАСТРОЙКИ", "SETTINGS"), Modifier.weight(1f))
@@ -456,14 +462,7 @@ fun SettingsScreen(vm: Vm, onClose: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         ReminderSettings()
         Spacer(Modifier.height(24.dp))
-        Card(Modifier.fillMaxWidth()) {
-            Body("Svaga Life ${BuildConfig.VERSION_NAME} (${tr("сборка", "build")} ${BuildConfig.VERSION_CODE})", weight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
-            Small(tr(
-                "Ретро-RPG, где герой растёт от твоих настоящих дел. Игра Svaga Games. Шаги и сон читаются из Health Connect и не покидают телефон; в Svaga ID сохраняется только сам герой. Шрифт Press Start 2P (SIL OFL).",
-                "A retro RPG where your hero grows from your real deeds. A Svaga Games game. Steps and sleep are read from Health Connect and never leave the phone; Svaga ID keeps only the hero itself. Font: Press Start 2P (SIL OFL).",
-            ))
-        }
+        AboutCard(onPrivacy = { privacy = true })
         Spacer(Modifier.height(20.dp))
         PixelButton(tr("НАЧАТЬ ЗАНОВО", "START OVER"), { reset = true }, Modifier.fillMaxWidth(), color = Red, filled = false)
     }
@@ -471,7 +470,7 @@ fun SettingsScreen(vm: Vm, onClose: () -> Unit) {
         onDismissRequest = { reset = false },
         containerColor = Bg,
         title = { Text(tr("Начать заново?", "Start over?"), color = Ink) },
-        text = { Text(tr("Герой, опыт, ритуалы и награды удалятся с телефона.", "Your hero, XP, rituals and rewards will be deleted from this phone."), color = Muted) },
+        text = { Text(tr("Герой, опыт, ритуалы и награды удалятся с телефона и из облака Svaga ID.", "Your hero, XP, rituals and rewards will be deleted from this phone and the Svaga ID cloud."), color = Muted) },
         confirmButton = { TextButton({ reset = false; vm.resetGame(); onClose() }) { Text(tr("Удалить", "Delete"), color = Red) } },
         dismissButton = { TextButton({ reset = false }) { Text(tr("Отмена", "Cancel"), color = Muted) } },
     )

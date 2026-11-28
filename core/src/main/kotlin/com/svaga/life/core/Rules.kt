@@ -272,6 +272,9 @@ object Rules {
         return d.copy(state = d.state.copy(granted = d.state.granted + code, chests = d.state.chests + extra))
     }
 
+    /** Heroes born before spring 2027 (the first season, launch on 1 December 2026) are Founders. */
+    val FIRST_SEASON_END: LocalDate = LocalDate.of(2027, 3, 1)
+
     const val PARTY_CHESTS = 2
     const val PARTY_GOLD = 150
 
@@ -297,6 +300,7 @@ object Rules {
                 "early_bird" -> s.events.count { it.title.isNotBlank() && hourOf(it.at) in 4..6 } >= 10
                 "focused" -> s.events.count { it.source == Source.TIMER } >= 10
                 "walker" -> s.events.filter { e -> s.rituals.any { it.id == e.ritualId && it.check == Check.STEPS } }.sumOf { it.amount } >= 100_000
+                "founder" -> s.hero != null && s.hero.createdDay < FIRST_SEASON_END
                 "awakened" -> "chapter1" in s.granted
                 "wanderer" -> "chapter2" in s.granted
                 "scholar" -> "chapter3" in s.granted

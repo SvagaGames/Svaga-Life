@@ -47,7 +47,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { App() }
+        // Health Connect opens the app to show why it reads steps and sleep: show only the privacy text then
+        val privacyOnly = intent?.action in setOf("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE", "android.intent.action.VIEW_PERMISSION_USAGE")
+        setContent { if (privacyOnly) PrivacyScreen { finish() } else App() }
     }
 }
 
@@ -67,6 +69,8 @@ fun App(vm: Vm = viewModel()) {
         owner.lifecycle.addObserver(o)
         onDispose { owner.lifecycle.removeObserver(o) }
     }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { Updater.check(ctx) }
     Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding()) {
         if (vm.state.hero == null) {
             Onboarding(vm)
@@ -87,6 +91,7 @@ fun App(vm: Vm = viewModel()) {
                             Tab.SHOP -> ShopScreen(vm)
                         }
                     }
+                    UpdateBanner()
                     BottomBar(tab) { tab = it }
                 }
             }
