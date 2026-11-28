@@ -40,6 +40,7 @@ fun SvField(value: String, onChange: (String) -> Unit, label: String, modifier: 
 @Composable
 fun Onboarding(vm: Vm) {
     var step by rememberSaveable { mutableIntStateOf(0) }
+    var restore by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var race by rememberSaveable { mutableStateOf("fox") }
     var color by rememberSaveable { mutableIntStateOf(0) }
@@ -62,6 +63,16 @@ fun Onboarding(vm: Vm) {
                 SvField(name, { name = it.take(20) }, tr("Имя героя", "Hero name"))
                 Spacer(Modifier.height(20.dp))
                 PixelButton(tr("ДАЛЬШЕ", "NEXT"), { step = 1 }, Modifier.fillMaxWidth(), enabled = name.isNotBlank())
+                Spacer(Modifier.height(28.dp))
+                if (!restore) {
+                    PixelButton(tr("УЖЕ ЕСТЬ ГЕРОЙ? ВОЙТИ", "HAVE A HERO? SIGN IN"), { restore = true }, Modifier.fillMaxWidth(), color = Muted, filled = false)
+                } else {
+                    Small(tr("Вход в Svaga ID: герой вернётся из облака.", "Svaga ID sign-in: your hero comes back from the cloud."))
+                    Spacer(Modifier.height(10.dp))
+                    SignInForm(vm) {
+                        if (vm.state.hero == null) vm.toast = tr("В облаке героя нет — создадим нового, он сохранится в Svaga ID", "No hero in the cloud yet — create one and it will be saved to Svaga ID")
+                    }
+                }
             }
             1 -> {
                 Sprite(race, color, Modifier.size(140.dp))

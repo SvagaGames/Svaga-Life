@@ -24,6 +24,8 @@ import com.svaga.life.core.Source
 import com.svaga.life.core.Stat
 import com.svaga.life.core.Template
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -61,6 +63,82 @@ class Vm(app: Application) : AndroidViewModel(app) {
         state = next
         val s = next
         viewModelScope.launch(Dispatchers.IO) { store.save(s) }
+        schedulePush()
+    }
+
+    // ---------------- Svaga ID & cloud copy ----------------
+
+    val sync = Sync(app)
+    var signedIn by mutableStateOf(sync.signedIn)
+        private set
+    var syncing by mutableStateOf(false)
+        private set
+    var syncError by mutableStateOf<String?>(null)
+        private set
+    var friends by mutableStateOf<List<Friend>>(emptyList())
+        private set
+    private var pushJob: Job? = null
+
+    /** Changes are sent a few seconds after the last tap, so a burst of ticks is one request. */
+    private fun schedulePush() {
+        if (!sync.signedIn) return
+        pushJob?.cancel()
+        pushJob = viewModelScope.launch {
+            delay(4000)
+            syncNow()
+        }
+    }
+
+    private fun adopt(remote: GameState) {
+        state = remote
+        viewModelScope.launch(Dispatchers.IO) { store.save(remote) }
+        toast = tr("Герой загружен из Svaga ID", "Hero loaded from Svaga ID")
+    }
+
+    fun syncNow(loadFriends: Boolean = false) {
+        if (!sync.signedIn) return
+        viewModelScope.launch {
+            syncing = true
+            try {
+                val local = state
+                val remote = withContext(Dispatchers.IO) { sync.syncNow(local) }
+                if (remote != null) adopt(remote)
+                if (loadFriends) friends = withContext(Dispatchers.IO) { sync.friends() }
+                syncError = null
+            } catch (e: ApiError) {
+                syncError = e.code
+            } catch (e: Exception) {
+                syncError = "offline" // no network: the game keeps going, the next change tries again
+            } finally {
+                syncing = false
+                signedIn = sync.signedIn
+            }
+        }
+    }
+
+    suspend fun signIn(email: String, password: String): String? = try {
+        withContext(Dispatchers.IO) { sync.signIn(email, password) }
+        val local = state
+        val remote = withContext(Dispatchers.IO) { sync.afterSignIn(local) }
+        if (remote != null) adopt(remote)
+        signedIn = true
+        friends = runCatching { withContext(Dispatchers.IO) { sync.friends() } }.getOrDefault(emptyList())
+        null
+    } catch (e: ApiError) {
+        when (e.code) {
+            "invalid_credentials" -> tr("Неверная почта или пароль", "Wrong email or password")
+            "banned" -> tr("Аккаунт заблокирован", "This account is banned")
+            else -> tr("Сервер ответил: ${e.code}", "Server said: ${e.code}")
+        }
+    } catch (e: Exception) {
+        tr("Нет связи с сервером", "Can't reach the server")
+    }
+
+    fun signOut() {
+        pushJob?.cancel()
+        sync.signOut()
+        signedIn = false
+        friends = emptyList()
     }
 
     private fun apply(d: Done, okText: String? = null) {
@@ -87,6 +165,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun onResume() {
         today = LocalDate.now()
         syncHealth()
+        syncNow(loadFriends = true)
     }
 
     // ---------------- hero ----------------
@@ -127,6 +206,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun resetGame() {
         store.reset()
         state = GameState()
+        // the cloud copy goes too, otherwise the old hero would come back on the next sync
+        if (sync.signedIn) viewModelScope.launch(Dispatchers.IO) { runCatching { sync.deleteCloud() } }
     }
 
     // ---------------- rituals ----------------

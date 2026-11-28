@@ -101,6 +101,8 @@ fun HeroScreen(vm: Vm, onSettings: () -> Unit) {
 
         GearSection(vm)
 
+        FriendsSection(vm)
+
         // ---------- class ----------
         Section(tr("Класс", "Class"))
         if (lv.level < HeroClass.UNLOCK_LEVEL) {
@@ -417,14 +419,16 @@ fun SettingsScreen(vm: Vm, onClose: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         PixelButton(tr("СОХРАНИТЬ", "SAVE"), { vm.rename(name); vm.restyle(race, color); onClose() }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(24.dp))
+        SvagaIdCard(vm)
+        Spacer(Modifier.height(24.dp))
         ReminderSettings()
         Spacer(Modifier.height(24.dp))
         Card(Modifier.fillMaxWidth()) {
             Body("Svaga Life ${BuildConfig.VERSION_NAME} (${tr("сборка", "build")} ${BuildConfig.VERSION_CODE})", weight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
             Small(tr(
-                "Ретро-RPG, где герой растёт от твоих настоящих дел. Игра Svaga Games. Шаги и сон читаются из Health Connect и не покидают телефон. Шрифт Press Start 2P (SIL OFL).",
-                "A retro RPG where your hero grows from your real deeds. A Svaga Games game. Steps and sleep are read from Health Connect and never leave the phone. Font: Press Start 2P (SIL OFL).",
+                "Ретро-RPG, где герой растёт от твоих настоящих дел. Игра Svaga Games. Шаги и сон читаются из Health Connect и не покидают телефон; в Svaga ID сохраняется только сам герой. Шрифт Press Start 2P (SIL OFL).",
+                "A retro RPG where your hero grows from your real deeds. A Svaga Games game. Steps and sleep are read from Health Connect and never leave the phone; Svaga ID keeps only the hero itself. Font: Press Start 2P (SIL OFL).",
             ))
         }
         Spacer(Modifier.height(20.dp))
