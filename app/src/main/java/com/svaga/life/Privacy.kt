@@ -117,6 +117,11 @@ fun AboutCard(onPrivacy: () -> Unit) {
             "Ретро-RPG, где герой растёт от твоих настоящих дел. Игра Svaga Games. Шрифт Press Start 2P (SIL OFL).",
             "A retro RPG where your hero grows from your real deeds. A Svaga Games game. Font: Press Start 2P (SIL OFL).",
         ))
+        if (!Updater.selfUpdating) {
+            Spacer(Modifier.height(10.dp))
+            PixelButton(tr("ПРИВАТНОСТЬ", "PRIVACY"), onPrivacy, Modifier.fillMaxWidth(), color = Muted, filled = false)
+            return@Card
+        }
         Spacer(Modifier.height(10.dp))
         Small(
             when {

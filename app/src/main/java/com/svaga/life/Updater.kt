@@ -39,7 +39,11 @@ object Updater {
         private set
     private var file: File? = null
 
+    /** Only the GitHub build updates itself; store builds are updated by their store. */
+    val selfUpdating: Boolean get() = BuildConfig.STORE == "github"
+
     suspend fun check(ctx: Context, manual: Boolean = false) {
+        if (!selfUpdating) return
         val prefs = ctx.getSharedPreferences("svaga_updates", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (!manual && now - prefs.getLong("last", 0) < 6 * 3600_000L) return
