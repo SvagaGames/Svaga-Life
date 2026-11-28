@@ -25,7 +25,8 @@ import java.net.URL
 object Updater {
     private const val LATEST = "https://api.github.com/repos/SvagaGames/Svaga-Life/releases/latest"
 
-    data class Offer(val build: Int, val notes: String, val url: String)
+    /** [build] stays hidden: every build is named 1.0, the number only tells which one is newer. */
+    data class Offer(val version: String, val build: Int, val notes: String, val url: String)
 
     var offer by mutableStateOf<Offer?>(null)
         private set
@@ -63,7 +64,7 @@ object Updater {
                 if (a.optString("name") == "SvagaLife.apk") url = a.optString("browser_download_url")
             }
             if (url != null && build > BuildConfig.VERSION_CODE) {
-                offer = Offer(build, body.replace(Regex("<!--.*?-->"), "").trim(), url)
+                offer = Offer(o.optString("tag_name").removePrefix("v").ifBlank { BuildConfig.VERSION_NAME }, build, body.replace(Regex("<!--.*?-->"), "").trim(), url)
                 upToDate = false
             } else {
                 offer = null

@@ -51,8 +51,8 @@ jobs:
           VERSION=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | cut -d'"' -f2)
           CODE=$(grep -o 'versionCode = [0-9]*' app/build.gradle.kts | grep -o '[0-9]*')
           TAG="v$VERSION"
-          NOTES="Сборка ${GITHUB_SHA::7}"
-          [ -f CHANGELOG.md ] && NOTES="$(awk '/^## /{n++} n==1' CHANGELOG.md)"
+          NOTES="Svaga Life $VERSION"
+          [ -f CHANGELOG.md ] && NOTES="$(awk '/^## /{n++} n==1' CHANGELOG.md | sed -E 's/ \((сборка|build) [0-9]+\)//')"
           NOTES="$(printf '%s\n\n<!-- vc:%s -->' "$NOTES" "$CODE")"
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" out/* --title "Svaga Life $VERSION" --notes "$NOTES" --latest

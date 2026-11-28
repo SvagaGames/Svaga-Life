@@ -91,7 +91,7 @@ fun UpdateBanner() {
             Body(tr("Вышло обновление", "Update available"), weight = FontWeight.SemiBold, size = 14.sp)
             Small(
                 Updater.progress?.let { if (it < 1f) tr("Скачиваю… ${(it * 100).toInt()}%", "Downloading… ${(it * 100).toInt()}%") else tr("Готово к установке", "Ready to install") }
-                    ?: tr("Сборка ${o.build}", "Build ${o.build}"),
+                    ?: tr("Версия ${o.version}", "Version ${o.version}"),
             )
         }
         Text(
@@ -111,7 +111,7 @@ fun AboutCard(onPrivacy: () -> Unit) {
     val act = ctx as? Activity
     val scope = rememberCoroutineScope()
     Card(Modifier.fillMaxWidth()) {
-        Body("Svaga Life ${BuildConfig.VERSION_NAME} (${tr("сборка", "build")} ${BuildConfig.VERSION_CODE})", weight = FontWeight.SemiBold)
+        Body("Svaga Life ${BuildConfig.VERSION_NAME}", weight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Small(tr(
             "Ретро-RPG, где герой растёт от твоих настоящих дел. Игра Svaga Games. Шрифт Press Start 2P (SIL OFL).",
@@ -122,7 +122,7 @@ fun AboutCard(onPrivacy: () -> Unit) {
             when {
                 Updater.checking -> tr("Проверяю обновления…", "Checking for updates…")
                 Updater.failed -> tr("Не удалось проверить обновления", "Couldn't check for updates")
-                Updater.offer != null -> tr("Есть новая сборка ${Updater.offer!!.build}", "New build ${Updater.offer!!.build} is out")
+                Updater.offer != null -> tr("Вышло обновление ${Updater.offer!!.version}", "Update ${Updater.offer!!.version} is out")
                 Updater.upToDate -> tr("Установлена последняя версия", "You have the latest version")
                 else -> ""
             },
