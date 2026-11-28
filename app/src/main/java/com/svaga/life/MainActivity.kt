@@ -1,0 +1,164 @@
+package com.svaga.life
+
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { App() }
+    }
+}
+
+enum class Tab(val icon: ImageVector, val ru: String, val en: String) {
+    DAY(Icons.Filled.WbSunny, "День", "Day"),
+    HERO(Icons.Filled.Person, "Герой", "Hero"),
+    MAP(Icons.Filled.Map, "Карта", "Map"),
+    SHOP(Icons.Filled.Storefront, "Лавка", "Shop"),
+}
+
+@Composable
+fun App(vm: Vm = viewModel()) {
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) vm.onResume() }
+        owner.lifecycle.addObserver(o)
+        onDispose { owner.lifecycle.removeObserver(o) }
+    }
+    Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding()) {
+        if (vm.state.hero == null) {
+            Onboarding(vm)
+        } else {
+            var tab by rememberSaveable { mutableStateOf(Tab.DAY) }
+            var focus by rememberSaveable { mutableStateOf(false) }
+            var settings by rememberSaveable { mutableStateOf(false) }
+            when {
+                focus -> FocusScreen(vm) { focus = false }
+                settings -> SettingsScreen(vm) { settings = false }
+                else -> Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) {
+                        when (tab) {
+                            Tab.DAY -> DayScreen(vm, onFocus = { focus = true })
+                            Tab.HERO -> HeroScreen(vm, onSettings = { settings = true })
+                            Tab.MAP -> MapScreen(vm)
+                            Tab.SHOP -> ShopScreen(vm)
+                        }
+                    }
+                    BottomBar(tab) { tab = it }
+                }
+            }
+            if (focus || settings) BackHandler { focus = false; settings = false }
+        }
+        vm.levelUp?.let { LevelUpDialog(vm, it) }
+        vm.toast?.let { t ->
+            LaunchedEffect(t) {
+                delay(2600)
+                vm.toast = null
+            }
+            Box(Modifier.fillMaxSize().padding(bottom = 96.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.BottomCenter) {
+                Text(
+                    t, color = Ink, fontSize = 14.sp, textAlign = TextAlign.Center, fontFamily = BodyFont,
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Panel2).border(1.dp, Line, RoundedCornerShape(14.dp))
+                        .clickable { vm.toast = null }.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(tab: Tab, onTab: (Tab) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Panel).border(1.dp, Line).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        Tab.entries.forEach { t ->
+            val on = t == tab
+            Column(
+                Modifier.clip(RoundedCornerShape(12.dp)).clickable { onTab(t) }.padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(t.icon, null, tint = if (on) Cyan else Muted, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.height(3.dp))
+                Text(tr(t.ru, t.en), color = if (on) Cyan else Muted, fontSize = 12.sp, fontFamily = BodyFont)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LevelUpDialog(vm: Vm, level: Int) {
+    LaunchedEffect(level) {
+        runCatching {
+            val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 70)
+            for (t in listOf(ToneGenerator.TONE_DTMF_5, ToneGenerator.TONE_DTMF_8, ToneGenerator.TONE_DTMF_D)) {
+                tg.startTone(t, 120)
+                delay(140)
+            }
+            delay(200)
+            tg.release()
+        }
+    }
+    val jump by rememberInfiniteTransition(label = "jump").animateFloat(0f, -14f, infiniteRepeatable(tween(380), RepeatMode.Reverse), label = "y")
+    Dialog(onDismissRequest = { vm.dismissLevelUp() }) {
+        Column(
+            Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0xFF0E1A3A)).border(2.dp, Gold, RoundedCornerShape(22.dp)).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(tr("НОВЫЙ УРОВЕНЬ!", "LEVEL UP!"), color = Gold, fontSize = 16.sp, fontFamily = Pixel)
+            Spacer(Modifier.height(18.dp))
+            val h = vm.state.hero
+            if (h != null) Sprite(h.race, h.color, Modifier.size(96.dp).graphicsLayer { translationY = jump })
+            Spacer(Modifier.height(12.dp))
+            Text("$level", color = Ink, fontSize = 36.sp, fontFamily = Pixel)
+            Spacer(Modifier.height(12.dp))
+            Body(
+                if (level == 5) tr("Теперь можно выбрать класс — загляни во вкладку «Герой».", "You can pick a class now — open the Hero tab.")
+                else tr("Туман отступает. Так держать!", "The fog is retreating. Keep it up!"),
+                color = Muted, align = TextAlign.Center,
+            )
+            Spacer(Modifier.height(18.dp))
+            PixelButton(tr("УРА!", "HOORAY!"), { vm.dismissLevelUp() }, color = Gold)
+        }
+    }
+}

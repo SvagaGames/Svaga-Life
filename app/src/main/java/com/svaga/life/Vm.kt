@@ -1,0 +1,254 @@
+package com.svaga.life
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.svaga.life.core.Check
+import com.svaga.life.core.Content
+import com.svaga.life.core.Done
+import com.svaga.life.core.GameState
+import com.svaga.life.core.Hero
+import com.svaga.life.core.HeroClass
+import com.svaga.life.core.Quest
+import com.svaga.life.core.Refusal
+import com.svaga.life.core.Reward
+import com.svaga.life.core.Ritual
+import com.svaga.life.core.Rules
+import com.svaga.life.core.Source
+import com.svaga.life.core.Stat
+import com.svaga.life.core.Template
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.util.Locale
+import java.util.UUID
+
+/** "Text" in Russian or English by the phone language. */
+val RU: Boolean get() = Locale.getDefault().language == "ru"
+fun tr(ru: String, en: String) = if (RU) ru else en
+
+class Vm(app: Application) : AndroidViewModel(app) {
+    private val store = Store(app)
+    val health = Health(app)
+
+    var state by mutableStateOf(store.load())
+        private set
+    /** The day the screens show; refreshed when the app comes back to the front. */
+    var today by mutableStateOf(LocalDate.now())
+        private set
+
+    /** Shown once per new level, then marked seen. */
+    var levelUp by mutableStateOf<Int?>(null)
+        private set
+    var toast by mutableStateOf<String?>(null)
+    var steps by mutableStateOf<Long?>(null)
+        private set
+    var sleepMinutes by mutableStateOf<Long?>(null)
+        private set
+    var healthGranted by mutableStateOf(false)
+        private set
+
+    private fun newId() = UUID.randomUUID().toString().take(12)
+
+    private fun commit(next: GameState) {
+        state = next
+        val s = next
+        viewModelScope.launch(Dispatchers.IO) { store.save(s) }
+    }
+
+    private fun apply(d: Done, okText: String? = null) {
+        when (d.refused) {
+            null -> {
+                commit(d.state)
+                d.event?.let { e -> toast = okText ?: "+${e.totalXp} ${tr("опыта", "XP")} · +${e.gold} 🪙" }
+                if (d.leveledUp) levelUp = d.levelAfter
+            }
+            Refusal.DAILY_CAP -> toast = tr("Лимит отметок на сегодня. Шаги, таймер и фото всё ещё дают опыт.", "Today's tick limit is reached. Steps, timer and photos still count.")
+            Refusal.NO_GOLD -> toast = tr("Не хватает золота", "Not enough gold")
+            Refusal.NOT_REACHED -> toast = tr("Цель ещё не достигнута", "Goal not reached yet")
+            Refusal.ALREADY_DONE -> Unit
+            Refusal.NO_HERO -> Unit
+        }
+    }
+
+    fun dismissLevelUp() {
+        val l = levelUp ?: return
+        levelUp = null
+        commit(state.copy(seenLevel = maxOf(state.seenLevel, l)))
+    }
+
+    fun onResume() {
+        today = LocalDate.now()
+        syncHealth()
+    }
+
+    // ---------------- hero ----------------
+
+    fun createHero(name: String, race: String, color: Int, templates: List<Template>) {
+        val d = LocalDate.now()
+        val rituals = templates.map { t ->
+            Ritual(newId(), t.title.get(RU), t.emoji, t.stats, t.xp, t.check, t.target, d)
+        }
+        commit(GameState(hero = Hero(name.trim().ifBlank { tr("Герой", "Hero") }, race, color, createdDay = d), rituals = rituals))
+    }
+
+    fun pickClass(c: HeroClass) {
+        val h = state.hero ?: return
+        if (Rules.heroLevel(state).level < HeroClass.UNLOCK_LEVEL) return
+        commit(state.copy(hero = h.copy(heroClass = c, classChangedSeason = seasonKey(today))))
+    }
+
+    fun canChangeClass(): Boolean = state.hero?.let { it.heroClass == null || it.classChangedSeason != seasonKey(today) } ?: false
+
+    /** Seasons are the same as in Svaga Archive: winter Dec–Feb, spring Mar–May, summer Jun–Aug, autumn Sep–Nov. */
+    private fun seasonKey(d: LocalDate): String {
+        val m = d.monthValue
+        val y = if (m <= 2) d.year - 1 else d.year
+        return "$y-" + when (m) { 12, 1, 2 -> "winter"; in 3..5 -> "spring"; in 6..8 -> "summer"; else -> "autumn" }
+    }
+
+    fun rename(name: String) {
+        val h = state.hero ?: return
+        commit(state.copy(hero = h.copy(name = name.trim().ifBlank { h.name })))
+    }
+
+    fun restyle(race: String, color: Int) {
+        val h = state.hero ?: return
+        commit(state.copy(hero = h.copy(race = race, color = color)))
+    }
+
+    fun resetGame() {
+        store.reset()
+        state = GameState()
+    }
+
+    // ---------------- rituals ----------------
+
+    fun addRitual(title: String, emoji: String, stats: List<Stat>, xp: Int, check: Check = Check.MANUAL, target: Int = 0) {
+        if (title.isBlank() || stats.isEmpty()) return
+        commit(state.copy(rituals = state.rituals + Ritual(newId(), title.trim(), emoji.ifBlank { "⭐" }, stats, xp, check, target, today)))
+    }
+
+    fun addTemplate(t: Template) = addRitual(t.title.get(RU), t.emoji, t.stats, t.xp, t.check, t.target)
+
+    fun archiveRitual(r: Ritual) {
+        commit(state.copy(rituals = state.rituals.map { if (it.id == r.id) it.copy(archived = true) else it }))
+    }
+
+    fun tickRitual(r: Ritual, photo: Boolean = false) {
+        if (r.check != Check.MANUAL) {
+            // automatic rituals are done by steps, sleep or the focus timer; a tick still counts, as a plain tick
+            apply(Rules.completeRitual(state, r, today, Source.MANUAL, System.currentTimeMillis(), newId()))
+            return
+        }
+        apply(Rules.completeRitual(state, r, today, if (photo) Source.PHOTO else Source.MANUAL, System.currentTimeMillis(), newId()))
+    }
+
+    // ---------------- quests ----------------
+
+    fun quests(): List<Quest> = Rules.questsOf(today, state.swaps[today] ?: 0)
+    fun canSwap(): Boolean = (state.swaps[today] ?: 0) < Rules.SWAPS_PER_DAY
+
+    fun tickQuest(q: Quest, photo: Boolean = false) =
+        apply(Rules.completeQuest(state, q, today, if (photo) Source.PHOTO else Source.MANUAL, System.currentTimeMillis(), newId(), q.title.get(RU)))
+
+    fun swapQuest() = commit(Rules.swap(state, today))
+
+    // ---------------- focus ----------------
+
+    fun finishFocus(stat: Stat, minutes: Int) {
+        val title = tr("Фокус: $minutes мин", "Focus: $minutes min")
+        val d = Rules.focus(state, stat, minutes, today, System.currentTimeMillis(), newId(), title)
+        apply(d)
+        if (d.refused != null) return
+        // a focus ritual of this length is done by the same session
+        var s = state
+        for (r in s.rituals.filter { !it.archived && it.check == Check.FOCUS && minutes >= it.target && !Rules.doneOn(s, it.id, today) }) {
+            val dr = Rules.completeRitual(s, r, today, Source.TIMER, System.currentTimeMillis(), newId(), minutes)
+            if (dr.refused == null) {
+                s = dr.state
+                if (dr.leveledUp) levelUp = dr.levelAfter
+            }
+        }
+        if (s !== state) commit(s)
+    }
+
+    // ---------------- health ----------------
+
+    fun syncHealth() {
+        if (!health.available) return
+        viewModelScope.launch {
+            try {
+                healthGranted = health.granted()
+                if (!healthGranted) return@launch
+                val st = withContext(Dispatchers.IO) { health.stepsOn(today) }
+                val sl = withContext(Dispatchers.IO) { health.sleepMinutesFor(today) }
+                steps = st
+                sleepMinutes = sl
+                autoComplete(st, sl)
+            } catch (e: Exception) {
+                // Health Connect can throw when it updates or the permission is revoked mid-way; try again next time
+            }
+        }
+    }
+
+    fun onHealthPermissions(granted: Set<String>) {
+        healthGranted = granted.containsAll(health.permissions)
+        if (healthGranted) syncHealth()
+    }
+
+    private fun autoComplete(stepCount: Long, sleepMin: Long) {
+        var s = state
+        var gained = 0
+        for (r in s.rituals.filter { !it.archived && !Rules.doneOn(s, it.id, today) }) {
+            val amount = when (r.check) {
+                Check.STEPS -> stepCount.toInt()
+                Check.SLEEP -> (sleepMin / 6).toInt() // hours x10, like the target
+                else -> continue
+            }
+            val d = Rules.completeRitual(s, r, today, Source.AUTO, System.currentTimeMillis(), newId(), amount)
+            if (d.refused == null) {
+                s = d.state
+                gained += d.event?.totalXp ?: 0
+                if (d.leveledUp) levelUp = d.levelAfter
+            }
+        }
+        if (gained > 0) {
+            commit(s)
+            toast = tr("Засчитано автоматически: +$gained опыта", "Counted automatically: +$gained XP")
+        }
+    }
+
+    // ---------------- chapter & shop ----------------
+
+    fun claimChapter1() = apply(
+        Rules.claimChapter1(state, today, System.currentTimeMillis(), newId(), tr("Глава 1: Пробуждение", "Chapter 1: Awakening")),
+        tr("Глава 1 пройдена! Кузничные горы свободны от тумана.", "Chapter 1 complete! The Forge Mountains are free of fog."),
+    )
+
+    fun addReward(title: String, emoji: String, cost: Int) {
+        if (title.isBlank() || cost <= 0) return
+        commit(state.copy(rewards = state.rewards + Reward(newId(), title.trim(), emoji.ifBlank { "🎁" }, cost)))
+    }
+
+    fun removeReward(r: Reward) = commit(state.copy(rewards = state.rewards.filter { it.id != r.id }))
+
+    fun buy(r: Reward) = apply(Rules.buy(state, r, System.currentTimeMillis(), newId())).also {
+        if (state.purchases.lastOrNull()?.rewardId == r.id) toast = tr("Награда твоя: ${r.title} ${r.emoji}", "Enjoy: ${r.title} ${r.emoji}")
+    }
+
+    fun svagaLine(): String {
+        val done = state.events.count { it.day == today && (it.ritualId != null || it.questId != null) }
+        val total = state.rituals.count { !it.archived } + Rules.QUESTS_PER_DAY
+        val list = when {
+            done == 0 -> Content.SVAGA_MORNING
+            done >= total -> Content.SVAGA_DONE
+            else -> Content.SVAGA_PROGRESS
+        }
+        return list[(today.toEpochDay() % list.size).toInt()].get(RU)
+    }
+}

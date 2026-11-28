@@ -1,0 +1,114 @@
+package com.svaga.life.core
+
+import com.svaga.life.core.Stat.AGI
+import com.svaga.life.core.Stat.CHA
+import com.svaga.life.core.Stat.CRA
+import com.svaga.life.core.Stat.INT
+import com.svaga.life.core.Stat.SPI
+import com.svaga.life.core.Stat.STR
+
+/** Text in two languages; the app picks by the phone language. */
+data class Text2(val ru: String, val en: String) {
+    fun get(ru: Boolean) = if (ru) this.ru else en
+}
+
+data class Quest(val id: String, val stat: Stat, val xp: Int, val emoji: String, val title: Text2)
+
+data class Template(
+    val code: String,
+    val emoji: String,
+    val stats: List<Stat>,
+    val xp: Int,
+    val title: Text2,
+    val check: Check = Check.MANUAL,
+    val target: Int = 0,
+)
+
+data class Title(val code: String, val emoji: String, val name: Text2, val how: Text2)
+
+object Content {
+    val QUESTS = listOf(
+        Quest("pushups", STR, 40, "💪", Text2("Сделай 30 отжиманий за день", "Do 30 push-ups today")),
+        Quest("plank", STR, 30, "🧱", Text2("Простой в планке 2 минуты", "Hold a plank for 2 minutes")),
+        Quest("stairs", STR, 30, "🪜", Text2("Поднимись пешком на 5 этажей", "Walk up 5 floors")),
+        Quest("squats", STR, 40, "🦵", Text2("Сделай 50 приседаний", "Do 50 squats")),
+        Quest("walk30", AGI, 40, "🚶", Text2("Прогуляйся 30 минут", "Take a 30-minute walk")),
+        Quest("stretch", AGI, 30, "🤸", Text2("10 минут растяжки", "Stretch for 10 minutes")),
+        Quest("dance", AGI, 30, "🕺", Text2("Потанцуй под 3 песни", "Dance to 3 songs")),
+        Quest("bike", AGI, 50, "🚲", Text2("Прокатись на велосипеде или самокате", "Go for a bike or scooter ride")),
+        Quest("read20", INT, 40, "📖", Text2("Прочитай 20 страниц", "Read 20 pages")),
+        Quest("learn", INT, 40, "🧠", Text2("Узнай что-то новое и запиши", "Learn something new and write it down")),
+        Quest("words", INT, 30, "🔤", Text2("Выучи 10 слов на другом языке", "Learn 10 words in another language")),
+        Quest("puzzle", INT, 30, "🧩", Text2("Реши головоломку или задачу", "Solve a puzzle or a problem")),
+        Quest("water", SPI, 30, "💧", Text2("Выпей 6 стаканов воды", "Drink 6 glasses of water")),
+        Quest("nophone", SPI, 50, "📵", Text2("Час без телефона", "An hour without your phone")),
+        Quest("sleep23", SPI, 50, "🌙", Text2("Ляг спать до 23:00", "Go to bed before 11 pm")),
+        Quest("breathe", SPI, 30, "🌬️", Text2("5 минут спокойного дыхания", "5 minutes of calm breathing")),
+        Quest("call", CHA, 40, "📞", Text2("Позвони тому, кому давно не звонил", "Call someone you haven't called in a while")),
+        Quest("thanks", CHA, 30, "💌", Text2("Поблагодари кого-нибудь лично", "Thank someone in person")),
+        Quest("help", CHA, 50, "🤝", Text2("Помоги кому-нибудь с делом", "Help someone with something")),
+        Quest("meet", CHA, 50, "☕", Text2("Встреться с другом", "Meet a friend")),
+        Quest("tidy", CRA, 40, "🧹", Text2("Наведи порядок в одном месте", "Tidy up one place")),
+        Quest("create", CRA, 50, "🎨", Text2("Нарисуй, сыграй или напиши что-нибудь", "Draw, play or write something")),
+        Quest("cook", CRA, 40, "🍳", Text2("Приготовь что-нибудь сам", "Cook something yourself")),
+        Quest("deepwork", CRA, 50, "🛠️", Text2("Час работы над своим проектом", "An hour on your own project")),
+    )
+
+    val TEMPLATES = listOf(
+        Template("steps", "👣", listOf(AGI), 30, Text2("10 000 шагов", "10,000 steps"), Check.STEPS, 10_000),
+        Template("steps6", "🚶", listOf(AGI), 20, Text2("6 000 шагов", "6,000 steps"), Check.STEPS, 6_000),
+        Template("workout", "🏋️", listOf(STR), 30, Text2("Тренировка", "Workout")),
+        Template("pushups", "💪", listOf(STR), 20, Text2("20 отжиманий", "20 push-ups")),
+        Template("run", "🏃", listOf(AGI, STR), 30, Text2("Пробежка", "Run")),
+        Template("stretch", "🤸", listOf(AGI), 15, Text2("Растяжка", "Stretching")),
+        Template("read", "📖", listOf(INT), 20, Text2("Чтение 20 страниц", "Read 20 pages")),
+        Template("language", "🔤", listOf(INT), 20, Text2("Иностранный язык", "Foreign language")),
+        Template("study", "🎓", listOf(INT), 25, Text2("Учёба", "Study")),
+        Template("sleep", "🌙", listOf(SPI), 25, Text2("Сон 7+ часов", "Sleep 7+ hours"), Check.SLEEP, 70),
+        Template("bed23", "🛏️", listOf(SPI), 20, Text2("Лечь до 23:00", "Bed before 11 pm")),
+        Template("water", "💧", listOf(SPI), 10, Text2("Вода", "Water")),
+        Template("meditate", "🧘", listOf(SPI), 15, Text2("Медитация", "Meditation")),
+        Template("journal", "📔", listOf(SPI, INT), 15, Text2("Дневник", "Journal")),
+        Template("family", "📞", listOf(CHA), 20, Text2("Позвонить родным", "Call family")),
+        Template("friends", "🫂", listOf(CHA), 20, Text2("Написать другу", "Message a friend")),
+        Template("kindness", "🤝", listOf(CHA, SPI), 20, Text2("Доброе дело", "Good deed")),
+        Template("focus", "⏱️", listOf(CRA), 30, Text2("Фокус 30 минут", "Focus 30 minutes"), Check.FOCUS, 30),
+        Template("project", "🛠️", listOf(CRA, INT), 30, Text2("Свой проект", "Own project")),
+        Template("draw", "🎨", listOf(CRA), 20, Text2("Рисование", "Drawing")),
+        Template("music", "🎸", listOf(CRA, CHA), 20, Text2("Музыка", "Music")),
+        Template("tidy", "🧹", listOf(CRA), 15, Text2("Уборка 15 минут", "Tidy up 15 minutes")),
+        Template("cook", "🍳", listOf(CRA), 15, Text2("Готовка", "Cooking")),
+    )
+
+    val TITLES = listOf(
+        Title("first_step", "🌱", Text2("Первый шаг", "First step"), Text2("Сделай первое дело", "Do your first deed")),
+        Title("awakened", "🌅", Text2("Пробудившийся", "Awakened"), Text2("Пройди Главу 1", "Finish Chapter 1")),
+        Title("focused", "⏱️", Text2("Сосредоточенный", "Focused"), Text2("10 сессий фокуса", "10 focus sessions")),
+        Title("early_bird", "🐦", Text2("Ранняя пташка", "Early bird"), Text2("10 дел до 7 утра", "10 deeds before 7 am")),
+        Title("walker", "👣", Text2("Ходок", "Walker"), Text2("100 000 шагов в ритуалах", "100,000 steps in rituals")),
+        Title("balanced", "☯️", Text2("Гармония", "Harmony"), Text2("Все 6 характеристик на 5 уровне", "All 6 stats at level 5")),
+        Title("hero10", "🛡️", Text2("Герой", "Hero"), Text2("10 уровень героя", "Hero level 10")),
+    )
+
+    /** What Svaga the fox says on the Day screen; picked by date and by how the day goes. */
+    val SVAGA_MORNING = listOf(
+        Text2("Новый день — новый опыт. С чего начнём?", "A new day, new experience. Where do we start?"),
+        Text2("Туман Безделья сегодня жиденький. Самое время!", "The Fog of Idleness is thin today. Perfect time!"),
+        Text2("Маленькое дело лучше большого «потом».", "A small deed beats a big \"later\"."),
+        Text2("Я заварил чай. Ты берёшь первое задание?", "I made tea. Will you take the first quest?"),
+        Text2("Даже герои начинают с первого шага.", "Even heroes start with a first step."),
+    )
+    val SVAGA_PROGRESS = listOf(
+        Text2("Вот это темп! Туман отступает.", "What a pace! The fog is retreating."),
+        Text2("Хорошо идёшь. Ещё одно — и будет сундук… шучу, будет опыт.", "Going well. One more and there's a chest… kidding, experience."),
+        Text2("Чувствуешь? Это уровень подкрадывается.", "Feel it? That's a level sneaking up."),
+    )
+    val SVAGA_DONE = listOf(
+        Text2("Всё на сегодня! Отдыхай — отдых тоже прокачка.", "All done today! Rest, it levels you up too."),
+        Text2("Легенда! Завтра продолжим.", "Legendary! We'll continue tomorrow."),
+    )
+
+    /** Hero looks: race codes and palette. */
+    val RACES = listOf("fox", "human", "wolf", "cat")
+    val COLORS = listOf(0xFFFF8A3D, 0xFF3EE0FF, 0xFFB98BFF, 0xFF3DDC84, 0xFFFF5A6A, 0xFFFFD36A)
+}

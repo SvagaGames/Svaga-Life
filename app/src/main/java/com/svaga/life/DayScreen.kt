@@ -1,0 +1,248 @@
+package com.svaga.life
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.health.connect.client.PermissionController
+import com.svaga.life.core.Check
+import com.svaga.life.core.Content
+import com.svaga.life.core.Quest
+import com.svaga.life.core.Ritual
+import com.svaga.life.core.Rules
+import com.svaga.life.core.Stat
+
+@Composable
+fun HeroHeader(vm: Vm) {
+    val h = vm.state.hero ?: return
+    val p = Rules.heroLevel(vm.state)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+            Sprite(h.race, h.color, Modifier.size(52.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                H2(h.name, Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
+                Text("LV ${p.level}", color = Cyan, fontSize = 11.sp, fontFamily = Pixel)
+            }
+            Spacer(Modifier.height(6.dp))
+            Bar(p.fraction, Cyan)
+            Spacer(Modifier.height(4.dp))
+            Small("${p.into} / ${p.need} ${tr("опыта", "XP")}" + (h.heroClass?.let { " · " + className(it) } ?: ""))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text("🪙 ${Rules.gold(vm.state)}", color = Gold, fontSize = 12.sp, fontFamily = Pixel)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun DayScreen(vm: Vm, onFocus: () -> Unit) {
+    val s = vm.state
+    val today = vm.today
+    var adding by remember { mutableStateOf(false) }
+    var photoFor by remember { mutableStateOf<Any?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
+        val target = photoFor
+        photoFor = null
+        if (bmp == null) return@rememberLauncherForActivityResult
+        when (target) {
+            is Ritual -> vm.tickRitual(target, photo = true)
+            is Quest -> vm.tickQuest(target, photo = true)
+        }
+    }
+    val hc = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { vm.onHealthPermissions(it) }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        HeroHeader(vm)
+        Dialogue(vm.svagaLine(), Modifier.padding(horizontal = 16.dp))
+
+        // ---------- steps and sleep ----------
+        if (vm.health.available) {
+            Spacer(Modifier.height(12.dp))
+            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 14.dp) {
+                if (!vm.healthGranted) {
+                    Body(tr("Подключи шаги и сон — я буду засчитывать их сам.", "Connect steps and sleep — I'll count them myself."), size = 14.sp)
+                    Spacer(Modifier.height(10.dp))
+                    PixelButton(tr("ПОДКЛЮЧИТЬ", "CONNECT"), { hc.launch(vm.health.permissions) }, color = Green)
+                } else {
+                    Row {
+                        Column(Modifier.weight(1f)) {
+                            Small(tr("Шаги сегодня", "Steps today"))
+                            Text("👣 ${vm.steps ?: "…"}", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Small(tr("Сон ночью", "Sleep last night"))
+                            val m = vm.sleepMinutes
+                            Text("🌙 " + (m?.let { tr("${it / 60} ч ${it % 60} мин", "${it / 60} h ${it % 60} min") } ?: "…"), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Icon(Icons.Filled.Refresh, null, tint = Muted, modifier = Modifier.clip(CircleShape).clickable { vm.syncHealth() }.padding(6.dp))
+                    }
+                }
+            }
+        }
+
+        // ---------- rituals ----------
+        Section(tr("Ритуалы", "Rituals"))
+        val rituals = s.rituals.filter { !it.archived }
+        if (rituals.isEmpty()) Small(tr("Пока нет ритуалов — добавь первый.", "No rituals yet — add the first one."), Modifier.padding(horizontal = 20.dp))
+        rituals.forEach { r ->
+            var menu by remember(r.id) { mutableStateOf(false) }
+            val done = Rules.doneOn(s, r.id, today)
+            val info = Rules.streakInfo(s, r, today)
+            Box {
+                DeedRow(
+                    emoji = r.emoji, title = r.title,
+                    subtitle = r.stats.joinToString(" ") { look(it).emoji } + checkHint(r.check) +
+                        (if (info.streak > 0) "  🔥${info.streak}" else "") + "  🛡${info.shieldsLeft}",
+                    xp = r.xp, done = done, color = look(r.stats.first()).color,
+                    onTick = { vm.tickRitual(r) },
+                    onLong = { menu = true },
+                )
+                DropdownMenu(menu, { menu = false }) {
+                    if (!done) DropdownMenuItem(text = { Text(tr("Отметить с фото (100% опыта)", "Tick with a photo (100% XP)")) }, onClick = {
+                        menu = false; photoFor = r; camera.launch(null)
+                    }, leadingIcon = { Icon(Icons.Filled.PhotoCamera, null) })
+                    DropdownMenuItem(text = { Text(tr("Убрать ритуал", "Remove ritual")) }, onClick = { menu = false; vm.archiveRitual(r) })
+                }
+            }
+        }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).clickable { adding = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Add, null, tint = Cyan)
+            Spacer(Modifier.width(6.dp))
+            Body(tr("Добавить ритуал", "Add ritual"), color = Cyan)
+        }
+        Small(tr("Долгое нажатие — отметить с фото или убрать. Отметка без фото даёт 80% опыта.", "Long-press: tick with a photo or remove. A plain tick gives 80% XP."), Modifier.padding(horizontal = 20.dp))
+
+        // ---------- daily quests ----------
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Section(tr("Задания дня", "Daily quests"))
+            Spacer(Modifier.weight(1f))
+            if (vm.canSwap()) Small(tr("Заменить одно ↻", "Swap one ↻"), Modifier.padding(end = 20.dp, top = 10.dp).clickable { vm.swapQuest() }, color = Cyan)
+        }
+        vm.quests().forEach { q ->
+            var menu by remember(q.id) { mutableStateOf(false) }
+            val done = Rules.questDoneOn(s, q.id, today)
+            Box {
+                DeedRow(q.emoji, q.title.get(RU), look(q.stat).emoji + " " + look(q.stat).name, q.xp, done, look(q.stat).color, { vm.tickQuest(q) }, { menu = true })
+                DropdownMenu(menu, { menu = false }) {
+                    if (!done) DropdownMenuItem(text = { Text(tr("Отметить с фото (100% опыта)", "Tick with a photo (100% XP)")) }, onClick = {
+                        menu = false; photoFor = q; camera.launch(null)
+                    }, leadingIcon = { Icon(Icons.Filled.PhotoCamera, null) })
+                }
+            }
+        }
+
+        // ---------- focus ----------
+        Spacer(Modifier.height(16.dp))
+        PixelButton(tr("⏱ ФОКУС-СЕССИЯ", "⏱ FOCUS SESSION"), onFocus, Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Color(0xFFFFB547))
+        Small(tr("Учёба или работа без отвлечений: 2 опыта в минуту, от 15 минут.", "Study or work without distractions: 2 XP a minute, from 15 minutes."), Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        Spacer(Modifier.height(24.dp))
+    }
+
+    if (adding) AddRitualDialog(vm) { adding = false }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun DeedRow(emoji: String, title: String, subtitle: String, xp: Int, done: Boolean, color: Color, onTick: () -> Unit, onLong: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(shape)
+            .background(if (done) color.copy(alpha = 0.12f) else Panel).border(1.dp, if (done) color.copy(alpha = 0.6f) else Line, shape)
+            .combinedClickable(onClick = { if (!done) onTick() }, onLongClick = onLong).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(emoji, fontSize = 24.sp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Body(title, weight = FontWeight.SemiBold, color = if (done) Muted else Ink)
+            Small(subtitle)
+        }
+        Spacer(Modifier.width(8.dp))
+        if (done) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Check, null, tint = Color(0xFF071018))
+            }
+        } else {
+            Box(Modifier.size(34.dp).clip(CircleShape).border(2.dp, color, CircleShape), contentAlignment = Alignment.Center) {
+                Text("+$xp", color = color, fontSize = 8.sp, fontFamily = Pixel)
+            }
+        }
+    }
+}
+
+@Composable
+fun AddRitualDialog(vm: Vm, onClose: () -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var emoji by remember { mutableStateOf("⭐") }
+    var stats by remember { mutableStateOf(listOf(Stat.CRA)) }
+    var custom by remember { mutableStateOf(false) }
+    Dialog(onDismissRequest = onClose) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 620.dp).clip(RoundedCornerShape(22.dp)).background(Bg).border(1.dp, Line, RoundedCornerShape(22.dp))
+                .verticalScroll(rememberScrollState()).padding(18.dp),
+        ) {
+            H1(tr("Новый ритуал", "New ritual"))
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(tr("Готовые", "Ready-made"), !custom, { custom = false })
+                Chip(tr("Свой", "My own"), custom, { custom = true })
+            }
+            Spacer(Modifier.height(12.dp))
+            if (!custom) {
+                val have = vm.state.rituals.filter { !it.archived }.map { it.title }.toSet()
+                Content.TEMPLATES.filter { it.title.get(RU) !in have }.forEach { t ->
+                    TemplateRow(t, false) { vm.addTemplate(t); onClose() }
+                    Spacer(Modifier.height(6.dp))
+                }
+            } else {
+                SvField(title, { title = it.take(40) }, tr("Что делаем каждый день", "What you do every day"))
+                Spacer(Modifier.height(10.dp))
+                SvField(emoji, { emoji = it.take(2) }, tr("Значок (эмодзи)", "Icon (emoji)"))
+                Spacer(Modifier.height(12.dp))
+                Small(tr("Что прокачивает (1–2):", "What it levels up (1–2):"))
+                Spacer(Modifier.height(6.dp))
+                Stat.entries.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+                        row.forEach { st ->
+                            Chip(look(st).emoji + " " + look(st).name, st in stats, {
+                                stats = if (st in stats) (stats - st).ifEmpty { stats } else (stats + st).takeLast(2)
+                            }, look(st).color)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                PixelButton(tr("ДОБАВИТЬ", "ADD"), { vm.addRitual(title, emoji, stats, 20); onClose() }, Modifier.fillMaxWidth(), enabled = title.isNotBlank())
+            }
+        }
+    }
+}

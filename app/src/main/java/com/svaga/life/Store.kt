@@ -1,0 +1,104 @@
+package com.svaga.life
+
+import android.content.Context
+import com.svaga.life.core.Check
+import com.svaga.life.core.Event
+import com.svaga.life.core.GameState
+import com.svaga.life.core.Hero
+import com.svaga.life.core.HeroClass
+import com.svaga.life.core.Purchase
+import com.svaga.life.core.Reward
+import com.svaga.life.core.Ritual
+import com.svaga.life.core.Source
+import com.svaga.life.core.Stat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.LocalDate
+
+/** The whole game lives in one JSON file on the phone (works offline; sync comes later). */
+class Store(ctx: Context) {
+    private val file = File(ctx.filesDir, "life.json")
+
+    fun load(): GameState = try {
+        if (file.exists()) decode(JSONObject(file.readText())) else GameState()
+    } catch (e: Exception) {
+        // a broken file must not lock the player out: keep a copy and start clean
+        file.copyTo(File(file.parentFile, "life.broken.json"), overwrite = true)
+        GameState()
+    }
+
+    fun save(s: GameState) {
+        val tmp = File(file.parentFile, "life.json.tmp")
+        tmp.writeText(encode(s).toString())
+        tmp.renameTo(file)
+    }
+
+    fun reset() {
+        file.delete()
+    }
+
+    companion object {
+        private fun stats(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { Stat.of(a!!.getString(it)) }
+
+        fun encode(s: GameState): JSONObject = JSONObject().apply {
+            put("v", 1)
+            s.hero?.let { h ->
+                put("hero", JSONObject().put("name", h.name).put("race", h.race).put("color", h.color)
+                    .put("class", h.heroClass?.code).put("classSeason", h.classChangedSeason).put("created", h.createdDay.toString()))
+            }
+            put("rituals", JSONArray(s.rituals.map { r ->
+                JSONObject().put("id", r.id).put("title", r.title).put("emoji", r.emoji).put("stats", JSONArray(r.stats.map { it.code }))
+                    .put("xp", r.xp).put("check", r.check.code).put("target", r.target).put("created", r.createdDay.toString()).put("archived", r.archived)
+            }))
+            put("events", JSONArray(s.events.map { e ->
+                JSONObject().put("id", e.id).put("day", e.day.toString()).put("at", e.at).put("ritual", e.ritualId).put("quest", e.questId)
+                    .put("title", e.title).put("source", e.source.code).put("gold", e.gold).put("amount", e.amount)
+                    .put("xp", JSONObject().apply { e.xp.forEach { (k, v) -> put(k.code, v) } })
+            }))
+            put("rewards", JSONArray(s.rewards.map { JSONObject().put("id", it.id).put("title", it.title).put("emoji", it.emoji).put("cost", it.cost) }))
+            put("purchases", JSONArray(s.purchases.map {
+                JSONObject().put("id", it.id).put("reward", it.rewardId).put("title", it.title).put("cost", it.cost).put("at", it.at)
+            }))
+            put("swaps", JSONObject().apply { s.swaps.forEach { (d, n) -> put(d.toString(), n) } })
+            put("seenLevel", s.seenLevel)
+            put("granted", JSONArray(s.granted.toList()))
+        }
+
+        fun decode(o: JSONObject): GameState {
+            val h = o.optJSONObject("hero")?.let {
+                Hero(
+                    it.getString("name"), it.optString("race", "fox"), it.optInt("color"),
+                    HeroClass.of(it.optString("class").ifBlank { null }), it.optString("classSeason").ifBlank { null },
+                    LocalDate.parse(it.getString("created")),
+                )
+            }
+            fun arr(k: String) = o.optJSONArray(k) ?: JSONArray()
+            fun <T> JSONArray.list(f: (JSONObject) -> T) = (0 until length()).map { f(getJSONObject(it)) }
+            return GameState(
+                hero = h,
+                rituals = arr("rituals").list { r ->
+                    Ritual(
+                        r.getString("id"), r.getString("title"), r.optString("emoji"), stats(r.optJSONArray("stats")), r.optInt("xp", 20),
+                        Check.of(r.optString("check")), r.optInt("target"), LocalDate.parse(r.getString("created")), r.optBoolean("archived"),
+                    )
+                },
+                events = arr("events").list { e ->
+                    val xo = e.optJSONObject("xp") ?: JSONObject()
+                    Event(
+                        e.getString("id"), LocalDate.parse(e.getString("day")), e.optLong("at"),
+                        e.optString("ritual").ifBlank { null }?.takeIf { it != "null" }, e.optString("quest").ifBlank { null }?.takeIf { it != "null" },
+                        e.optString("title"), Source.of(e.optString("source")),
+                        xo.keys().asSequence().mapNotNull { k -> Stat.of(k)?.let { it to xo.getInt(k) } }.toMap(),
+                        e.optInt("gold"), e.optInt("amount"),
+                    )
+                },
+                rewards = arr("rewards").list { Reward(it.getString("id"), it.getString("title"), it.optString("emoji"), it.getInt("cost")) },
+                purchases = arr("purchases").list { Purchase(it.getString("id"), it.optString("reward"), it.optString("title"), it.getInt("cost"), it.optLong("at")) },
+                swaps = (o.optJSONObject("swaps") ?: JSONObject()).let { sw -> sw.keys().asSequence().associate { LocalDate.parse(it) to sw.getInt(it) } },
+                seenLevel = o.optInt("seenLevel", 1),
+                granted = arr("granted").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() },
+            )
+        }
+    }
+}

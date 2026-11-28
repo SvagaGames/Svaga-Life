@@ -1,0 +1,233 @@
+package com.svaga.life.core
+
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+data class Progress(val level: Int, val into: Int, val need: Int) {
+    val fraction: Float get() = if (need <= 0) 1f else into.toFloat() / need
+}
+
+/** Level curves: like a JRPG, each level costs 12% more than the one before. */
+object Leveling {
+    const val HERO_BASE = 100
+    const val STAT_BASE = 60
+    const val MAX = 99
+
+    fun cost(level: Int, base: Int): Int = (base * 1.12.pow(level - 1)).roundToInt()
+
+    fun of(total: Int, base: Int = HERO_BASE): Progress {
+        var level = 1
+        var left = total.coerceAtLeast(0)
+        while (level < MAX) {
+            val c = cost(level, base)
+            if (left < c) return Progress(level, left, c)
+            left -= c
+            level++
+        }
+        return Progress(MAX, 0, 0)
+    }
+}
+
+/** Result of doing something: the new state, the event written, and the levels before and after. */
+data class Done(val state: GameState, val event: Event?, val levelBefore: Int, val levelAfter: Int, val refused: Refusal? = null) {
+    val leveledUp get() = levelAfter > levelBefore
+}
+
+enum class Refusal { ALREADY_DONE, DAILY_CAP, NOT_REACHED, NO_GOLD, NO_HERO }
+
+object Rules {
+    /** Experience from plain ticks (no steps, timer or photo) is capped per day so a level can't be clicked out. */
+    const val MANUAL_DAY_CAP = 1500
+    /** Rest shields: a missed day of a ritual costs nothing, twice a month. */
+    const val SHIELDS_PER_MONTH = 2
+    const val STREAK_MAX = 30
+    const val CLASS_BONUS = 0.2
+    const val QUESTS_PER_DAY = 3
+    const val SWAPS_PER_DAY = 1
+    const val FOCUS_MIN_MINUTES = 15
+
+    fun heroXp(s: GameState): Int = s.events.sumOf { it.totalXp }
+    fun heroLevel(s: GameState): Progress = Leveling.of(heroXp(s))
+
+    fun statXp(s: GameState): Map<Stat, Int> {
+        val m = Stat.entries.associateWith { 0 }.toMutableMap()
+        for (e in s.events) for ((k, v) in e.xp) m[k] = (m[k] ?: 0) + v
+        return m
+    }
+
+    fun statLevels(s: GameState): Map<Stat, Progress> = statXp(s).mapValues { Leveling.of(it.value, Leveling.STAT_BASE) }
+
+    fun gold(s: GameState): Int = s.events.sumOf { it.gold } - s.purchases.sumOf { it.cost }
+
+    fun doneOn(s: GameState, ritualId: String, day: LocalDate) = s.events.any { it.ritualId == ritualId && it.day == day }
+    fun questDoneOn(s: GameState, questId: String, day: LocalDate) = s.events.any { it.questId == questId && it.day == day }
+
+    data class StreakInfo(val streak: Int, val shieldsLeft: Int)
+
+    /**
+     * Days in a row the ritual was done, up to [today] (today counts only if already done).
+     * A missed day is covered by a rest shield (two per ritual per month); without one it halves the streak.
+     */
+    fun streakInfo(s: GameState, r: Ritual, today: LocalDate): StreakInfo {
+        val done = s.events.filter { it.ritualId == r.id }.map { it.day }.toHashSet()
+        val used = HashMap<YearMonth, Int>()
+        var streak = 0
+        var d = r.createdDay
+        while (!d.isAfter(today)) {
+            when {
+                d in done -> streak++
+                d == today -> Unit // the day isn't over yet
+                streak == 0 -> Unit
+                else -> {
+                    val ym = YearMonth.from(d)
+                    val u = used[ym] ?: 0
+                    if (u < SHIELDS_PER_MONTH) used[ym] = u + 1 else streak /= 2
+                }
+            }
+            d = d.plusDays(1)
+        }
+        return StreakInfo(streak, SHIELDS_PER_MONTH - (used[YearMonth.from(today)] ?: 0))
+    }
+
+    fun streak(s: GameState, r: Ritual, today: LocalDate): Int = streakInfo(s, r, today).streak
+
+    fun streakMultiplier(streak: Int): Double = 1.0 + streak.coerceAtMost(STREAK_MAX).toDouble() / STREAK_MAX
+
+    /** Splits [base] experience between [stats], applying source share, streak and class bonus. */
+    fun spread(base: Int, stats: List<Stat>, source: Source, multiplier: Double, cls: HeroClass?): Map<Stat, Int> {
+        if (stats.isEmpty()) return emptyMap()
+        val each = base * source.share * multiplier / stats.size
+        return stats.distinct().associateWith { st ->
+            (each * (if (cls?.boosts(st) == true) 1 + CLASS_BONUS else 1.0)).roundToInt().coerceAtLeast(1)
+        }
+    }
+
+    private fun manualToday(s: GameState, day: LocalDate) =
+        s.events.filter { it.day == day && it.source == Source.MANUAL }.sumOf { it.totalXp }
+
+    private fun capManual(s: GameState, day: LocalDate, source: Source, xp: Map<Stat, Int>): Map<Stat, Int>? {
+        if (source != Source.MANUAL) return xp
+        val room = MANUAL_DAY_CAP - manualToday(s, day)
+        if (room <= 0) return null
+        val total = xp.values.sum()
+        if (total <= room) return xp
+        val k = room.toDouble() / total
+        return xp.mapValues { (it.value * k).roundToInt().coerceAtLeast(1) }
+    }
+
+    private fun record(s: GameState, e: Event): Done {
+        val before = heroLevel(s).level
+        val next = s.copy(events = s.events + e)
+        return Done(next, e, before, heroLevel(next).level)
+    }
+
+    /** Marks a ritual done for [day]. Automatic checks must pass [amount] at least the ritual's target. */
+    fun completeRitual(s: GameState, r: Ritual, day: LocalDate, source: Source, now: Long, id: String, amount: Int = 0): Done {
+        val lvl = heroLevel(s).level
+        if (s.hero == null) return Done(s, null, lvl, lvl, Refusal.NO_HERO)
+        if (doneOn(s, r.id, day)) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
+        if (r.check != Check.MANUAL && source == Source.AUTO && amount < r.target) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
+        val streakBefore = streak(s, r, day.minusDays(1))
+        val raw = spread(r.xp, r.stats, source, streakMultiplier(streakBefore + 1), s.hero.heroClass)
+        val xp = capManual(s, day, source, raw) ?: return Done(s, null, lvl, lvl, Refusal.DAILY_CAP)
+        val total = xp.values.sum()
+        return record(s, Event(id, day, now, ritualId = r.id, title = r.title, source = source, xp = xp, gold = total / 10, amount = amount))
+    }
+
+    fun completeQuest(s: GameState, q: Quest, day: LocalDate, source: Source, now: Long, id: String, title: String): Done {
+        val lvl = heroLevel(s).level
+        if (s.hero == null) return Done(s, null, lvl, lvl, Refusal.NO_HERO)
+        if (questDoneOn(s, q.id, day)) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
+        val raw = spread(q.xp, listOf(q.stat), source, 1.0, s.hero.heroClass)
+        val xp = capManual(s, day, source, raw) ?: return Done(s, null, lvl, lvl, Refusal.DAILY_CAP)
+        return record(s, Event(id, day, now, questId = q.id, title = title, source = source, xp = xp, gold = xp.values.sum() / 10))
+    }
+
+    /** A focus session of [minutes]: Mastery and Mind, 2 experience a minute, at least 15 minutes, at most 120 counted. */
+    fun focus(s: GameState, stat: Stat, minutes: Int, day: LocalDate, now: Long, id: String, title: String): Done {
+        val lvl = heroLevel(s).level
+        if (s.hero == null) return Done(s, null, lvl, lvl, Refusal.NO_HERO)
+        if (minutes < FOCUS_MIN_MINUTES) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
+        val xp = spread(minutes.coerceAtMost(120) * 2, listOf(stat), Source.TIMER, 1.0, s.hero.heroClass)
+        return record(s, Event(id, day, now, title = title, source = Source.TIMER, xp = xp, gold = xp.values.sum() / 10, amount = minutes))
+    }
+
+    fun buy(s: GameState, r: Reward, now: Long, id: String): Done {
+        val lvl = heroLevel(s).level
+        if (gold(s) < r.cost) return Done(s, null, lvl, lvl, Refusal.NO_GOLD)
+        return Done(s.copy(purchases = s.purchases + Purchase(id, r.id, r.title, r.cost, now)), null, lvl, lvl)
+    }
+
+    // ---------------- daily quests ----------------
+
+    /** Three quests a day, the same for everyone on that day; a swap moves one slot to the next quest in the pool. */
+    fun questsOf(day: LocalDate, swaps: Int = 0): List<Quest> {
+        val pool = Content.QUESTS
+        val seed = day.toEpochDay() * 2654435761L
+        val order = pool.indices.sortedBy { i -> ((seed xor (i * 40503L)) * 6364136223846793005L).ushr(17) }
+        val picked = order.take(QUESTS_PER_DAY).toMutableList()
+        repeat(swaps.coerceAtMost(SWAPS_PER_DAY)) { picked[QUESTS_PER_DAY - 1] = order[QUESTS_PER_DAY + it] }
+        return picked.map { pool[it] }
+    }
+
+    fun swap(s: GameState, day: LocalDate): GameState {
+        val used = s.swaps[day] ?: 0
+        if (used >= SWAPS_PER_DAY) return s
+        return s.copy(swaps = s.swaps + (day to used + 1))
+    }
+
+    // ---------------- chapter 1 ----------------
+
+    data class Step(val code: String, val done: Boolean)
+
+    /** Chapter 1 "Awakening": five steps on the way to the first land. */
+    fun chapter1(s: GameState): List<Step> {
+        val rit = s.events.count { it.ritualId != null }
+        val focus = s.events.filter { it.source == Source.TIMER }.maxOfOrNull { it.amount } ?: 0
+        val steps = s.events.filter { it.amount > 0 && s.rituals.firstOrNull { r -> r.id == it.ritualId }?.check == Check.STEPS }
+            .maxOfOrNull { it.amount } ?: 0
+        val allQuestsDay = s.events.filter { it.questId != null }.groupBy { it.day }.any { it.value.size >= QUESTS_PER_DAY }
+        return listOf(
+            Step("rituals3", rit >= 3),
+            Step("level3", heroLevel(s).level >= 3),
+            Step("focus25", focus >= 25),
+            Step("steps7000", steps >= 7000),
+            Step("quests3", allQuestsDay),
+        )
+    }
+
+    const val CHAPTER1_XP = 1000
+
+    fun claimChapter1(s: GameState, day: LocalDate, now: Long, id: String, title: String): Done {
+        val lvl = heroLevel(s).level
+        if ("chapter1" in s.granted) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
+        if (!chapter1(s).all { it.done }) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
+        val each = CHAPTER1_XP / Stat.entries.size
+        val e = Event(id, day, now, title = title, source = Source.AUTO, xp = Stat.entries.associateWith { each }, gold = 200)
+        val d = record(s, e)
+        return d.copy(state = d.state.copy(granted = d.state.granted + "chapter1"))
+    }
+
+    // ---------------- titles ----------------
+
+    /** Titles earned so far (codes, in the order they are listed in [Content.TITLES]). */
+    fun titles(s: GameState): List<String> {
+        val byTitle = Content.TITLES.filter { t ->
+            when (t.code) {
+                "first_step" -> s.events.isNotEmpty()
+                "early_bird" -> s.events.count { it.title.isNotBlank() && hourOf(it.at) in 4..6 } >= 10
+                "focused" -> s.events.count { it.source == Source.TIMER } >= 10
+                "walker" -> s.events.filter { e -> s.rituals.any { it.id == e.ritualId && it.check == Check.STEPS } }.sumOf { it.amount } >= 100_000
+                "awakened" -> "chapter1" in s.granted
+                "balanced" -> statLevels(s).values.all { it.level >= 5 }
+                "hero10" -> heroLevel(s).level >= 10
+                else -> false
+            }
+        }
+        return byTitle.map { it.code }
+    }
+
+    private fun hourOf(at: Long): Int = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).hour
+}
