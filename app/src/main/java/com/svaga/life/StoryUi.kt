@@ -149,6 +149,8 @@ fun StoryBookScreen(vm: Vm, onClose: () -> Unit) {
                 }
             }
         }
+        Section(tr("Дальше", "What's next"))
+        Small(tr("Продолжение истории — в будущих обновлениях.", "The story continues in future updates."), Modifier.padding(horizontal = 4.dp))
         Spacer(Modifier.height(24.dp))
     }
     replay?.let { sc -> StoryDialog(vm, sc) { replay = null } }

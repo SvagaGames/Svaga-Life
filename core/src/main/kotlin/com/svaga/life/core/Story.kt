@@ -207,6 +207,7 @@ object Story {
             l(Speaker.BORUN, "Горн горит. Степь скачет. Звёзды светят. Роща храпит. Карусели крутятся. Мастерские стучат. Хорошая работа, герой.", "The forge burns. The steppe gallops. The stars shine. The grove snores. The carousels spin. The workshops clatter. Good work, hero."),
             l(S, "Шесть земель свободны, {name}. Но знаешь что? Туман будет возвращаться — каждый раз, когда забудешь отдохнуть или решишь «потом».", "Six lands are free, {name}. But you know what? The Fog will come back — every time you forget to rest or decide \"later\"."),
             l(S, "И каждый раз ты будешь знать, что делать. Одно дело. Потом ещё одно. А я буду рядом. Всегда.", "And every time you'll know what to do. One deed. Then another. And I'll be right here. Always."),
+            l(S, "…Хм. А это что там, за краем карты? Огонёк? Ладно. Это история на потом. На хорошее «потом».", "…Hm. What's that beyond the edge of the map? A light? Never mind. That's a story for later. A good kind of \"later\"."),
         )) { s, _ -> "chapter6" in s.granted },
 
         Scene("winter", Text2("Зимние огни", "Winter Lights"), 0, listOf(

@@ -234,8 +234,8 @@ fun MapScreen(vm: Vm, onBook: () -> Unit = {}) {
                 "The grove sleeps. Now Fair Town: nobody beats the Gargoyle of Loneliness alone.")
             6 -> tr("Последняя земля. Мастерские Туле и Дракон Прокрастинации на горе «начну с понедельника».",
                 "The last land. The Workshops of Thule and the Dragon of Procrastination on its pile of \"I'll start on Monday\".")
-            else -> tr("Шесть земель свободны, а Туман стал маленьким облачком. Но привычки — это путь, а не финиш. Я рядом!",
-                "All six lands are free, and the Fog became a little cloud. But habits are a road, not a finish line. I'm right here!")
+            else -> tr("Шесть земель свободны, а Туман стал маленьким облачком. А за краем карты что-то мерцает… Продолжение следует!",
+                "All six lands are free, and the Fog became a little cloud. And something glimmers beyond the edge of the map… To be continued!")
         }, Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.height(12.dp))
         LANDS.forEachIndexed { i, land ->
@@ -288,6 +288,19 @@ fun MapScreen(vm: Vm, onBook: () -> Unit = {}) {
                         else tr("Скрыто туманом.", "Hidden in fog."),
                     )
                 }
+            }
+        }
+        if ("chapter6" in s.granted) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp))
+                    .border(1.dp, Line, RoundedCornerShape(18.dp)).padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("✨", fontSize = 28.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(tr("ПРОДОЛЖЕНИЕ СЛЕДУЕТ", "TO BE CONTINUED"), color = Muted, fontSize = 10.sp, fontFamily = Pixel)
+                Spacer(Modifier.height(6.dp))
+                Small(tr("Новые земли появятся в обновлениях. А пока — сезоны, боссы и твои ритуалы.", "New lands will come in updates. Meanwhile: seasons, bosses and your rituals."))
             }
         }
         Spacer(Modifier.height(24.dp))
