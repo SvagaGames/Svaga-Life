@@ -26,8 +26,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 /** The same text as on the web page; Health Connect opens this screen from its permission settings. */
-const val PRIVACY_URL = "https://svagagames.github.io/Svaga-Life/privacy.html"
-const val DOWNLOAD_URL = "https://svagagames.github.io/Svaga-Life/"
+const val PRIVACY_URL = "https://svagagames.github.io/svaga-archive/life/privacy.html"
+const val DOWNLOAD_URL = "https://svagagames.github.io/svaga-archive/life/"
 
 private fun privacyParts(): List<Pair<String, String>> = listOf(
     tr("Что хранится на телефоне", "What is kept on the phone") to tr(

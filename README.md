@@ -7,6 +7,6 @@
 
 Сборка — GitHub Actions: тесты ядра, APK, релиз на GitHub (тег v1.0 пересоздаётся, номер сборки растёт).
 
-Сайт и политика конфиденциальности — папка `docs/` (GitHub Pages): https://svagagames.github.io/Svaga-Life/
+Сайт и политика конфиденциальности: https://svagagames.github.io/svaga-archive/life/ (лежат в репозитории svaga-archive, папка docs/life; папка docs/ здесь — исходник)
 
 Сервер — тот же, что у Svaga Archive (`life.js`): облачное сохранение героя, друзья, босс компании.
