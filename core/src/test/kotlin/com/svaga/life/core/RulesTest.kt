@@ -146,6 +146,50 @@ class RulesTest {
         assertTrue("founder" !in Rules.titles(s.copy(hero = h.copy(createdDay = LocalDate.of(2027, 3, 1)))))
     }
 
+    @Test fun aboutOneDeedInTenIsCritical() {
+        val n = (0 until 10_000).count { Rules.isCrit("e$it") }
+        assertTrue(n in 800..1200, "crits: $n")
+        // a critical tick gives twice the experience of a normal one
+        val critId = (0 until 1000).map { "c$it" }.first { Rules.isCrit(it) }
+        val plainId = (0 until 1000).map { "p$it" }.first { !Rules.isCrit(it) }
+        val a = Rules.completeRitual(base(), read, d0, Source.PHOTO, 0, critId).event!!
+        val b = Rules.completeRitual(base(), read, d0, Source.PHOTO, 0, plainId).event!!
+        assertTrue(a.crit && !b.crit)
+        assertTrue(kotlin.math.abs(b.totalXp * 2 - a.totalXp) <= 1, "${a.totalXp} vs ${b.totalXp}") // rounding per stat
+    }
+
+    @Test fun perfectDayOncePerDay() {
+        var s = base().copy(rituals = listOf(read))
+        assertEquals(Refusal.NOT_REACHED, Rules.claimPerfectDay(s, d0, 0, id(), "Идеальный день").refused)
+        s = Rules.completeRitual(s, read, d0, Source.PHOTO, 0, id()).state
+        for (q in Rules.questsOf(d0)) s = Rules.completeQuest(s, q, d0, Source.PHOTO, 0, id(), q.title.ru).state
+        assertTrue(Rules.isPerfect(s, d0))
+        val c = Rules.claimPerfectDay(s, d0, 0, id(), "Идеальный день")
+        assertNull(c.refused)
+        assertEquals(s.chests + 1, c.state.chests)
+        assertEquals(Rules.gold(s) + Rules.PERFECT_GOLD, Rules.gold(c.state))
+        assertEquals(Refusal.ALREADY_DONE, Rules.claimPerfectDay(c.state, d0, 0, id(), "Идеальный день").refused)
+    }
+
+    @Test fun winterLightsGivesTheScarf() {
+        assertTrue(Rules.winterOn(LocalDate.of(2026, 12, 20)) && Rules.winterOn(LocalDate.of(2027, 1, 10)))
+        assertTrue(!Rules.winterOn(LocalDate.of(2026, 12, 19)) && !Rules.winterOn(LocalDate.of(2027, 1, 11)))
+        assertEquals("winter2026", Rules.winterKey(LocalDate.of(2027, 1, 5)))
+        var s = base().copy(rituals = listOf(read))
+        var day = LocalDate.of(2026, 12, 20)
+        for (i in 0 until 4) {
+            s = Rules.completeRitual(s, read, day, Source.PHOTO, 0, id()).state
+            s = Rules.completeQuest(s, Rules.winterQuest(day)!!, day, Source.PHOTO, 0, id(), "Зима").state
+            day = day.plusDays(1)
+        }
+        assertEquals(16, Rules.snowflakes(s, day))
+        val got = Rules.claimWinter(s, day, "scarf")!!
+        assertTrue(got.items.any { it.base == Content.WINTER_SCARF && it.rarity == Rarity.LEGENDARY })
+        assertTrue("winter_keeper" in Rules.titles(got))
+        assertNull(Rules.claimWinter(got, day, "scarf2"))
+        assertEquals(0, Rules.snowflakes(s, LocalDate.of(2027, 2, 1)))
+    }
+
     @Test fun levelUpIsReported() {
         val d = Rules.focus(base(), Stat.CRA, 60, d0, 0, id(), "Фокус")
         assertEquals(1, d.levelBefore)

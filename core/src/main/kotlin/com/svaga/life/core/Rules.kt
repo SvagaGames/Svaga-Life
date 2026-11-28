@@ -140,19 +140,21 @@ object Rules {
         if (doneOn(s, r.id, day)) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
         if (r.check != Check.MANUAL && source == Source.AUTO && amount < r.target) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
         val streakBefore = streak(s, r, day.minusDays(1))
-        val raw = spread(r.xp, r.stats, source, streakMultiplier(streakBefore + 1), s.hero.heroClass, gearBonus(s))
+        val crit = isCrit(id)
+        val raw = spread(r.xp * (if (crit) 2 else 1), r.stats, source, streakMultiplier(streakBefore + 1), s.hero.heroClass, gearBonus(s))
         val xp = capManual(s, day, source, raw) ?: return Done(s, null, lvl, lvl, Refusal.DAILY_CAP)
         val total = xp.values.sum()
-        return record(s, Event(id, day, now, ritualId = r.id, title = r.title, source = source, xp = xp, gold = total / 10, amount = amount))
+        return record(s, Event(id, day, now, ritualId = r.id, title = r.title, source = source, xp = xp, gold = total / 10, amount = amount, crit = crit))
     }
 
     fun completeQuest(s: GameState, q: Quest, day: LocalDate, source: Source, now: Long, id: String, title: String): Done {
         val lvl = heroLevel(s).level
         if (s.hero == null) return Done(s, null, lvl, lvl, Refusal.NO_HERO)
         if (questDoneOn(s, q.id, day)) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
-        val raw = spread(q.xp, listOf(q.stat), source, 1.0, s.hero.heroClass, gearBonus(s))
+        val crit = isCrit(id)
+        val raw = spread(q.xp * (if (crit) 2 else 1), listOf(q.stat), source, 1.0, s.hero.heroClass, gearBonus(s))
         val xp = capManual(s, day, source, raw) ?: return Done(s, null, lvl, lvl, Refusal.DAILY_CAP)
-        return record(s, Event(id, day, now, questId = q.id, title = title, source = source, xp = xp, gold = xp.values.sum() / 10))
+        return record(s, Event(id, day, now, questId = q.id, title = title, source = source, xp = xp, gold = xp.values.sum() / 10, crit = crit))
     }
 
     /** A focus session of [minutes]: Mastery and Mind, 2 experience a minute, at least 15 minutes, at most 120 counted. */
@@ -162,6 +164,71 @@ object Rules {
         if (minutes < FOCUS_MIN_MINUTES) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
         val xp = spread(minutes.coerceAtMost(120) * 2, listOf(stat), Source.TIMER, 1.0, s.hero.heroClass, gearBonus(s))
         return record(s, Event(id, day, now, title = title, source = Source.TIMER, xp = xp, gold = xp.values.sum() / 10, amount = minutes))
+    }
+
+    // ---------------- critical hits ----------------
+
+    const val CRIT_PERCENT = 10
+
+    /** One deed in ten is a critical hit (double experience). Decided by the event id, so it's the same on every phone. */
+    fun isCrit(id: String): Boolean {
+        var h = 1125899906842597L
+        for (c in id) h = 31 * h + c.code
+        return Math.floorMod(h xor (h ushr 29), 100L) < CRIT_PERCENT
+    }
+
+    // ---------------- perfect day ----------------
+
+    const val PERFECT_GOLD = 100
+
+    /** Every active ritual and every daily quest done on [day] (at least one ritual must exist). */
+    fun isPerfect(s: GameState, day: LocalDate): Boolean {
+        val active = s.rituals.filter { !it.archived && !it.createdDay.isAfter(day) }
+        if (active.isEmpty()) return false
+        return active.all { doneOn(s, it.id, day) } && s.events.count { it.questId != null && it.day == day && !it.questId.startsWith("w_") } >= QUESTS_PER_DAY
+    }
+
+    fun perfectDays(s: GameState): Int = s.granted.count { it.startsWith("perfect:") }
+
+    /** Gives the perfect-day bonus once per day: gold and a chest. */
+    fun claimPerfectDay(s: GameState, day: LocalDate, now: Long, id: String, title: String): Done {
+        val lvl = heroLevel(s).level
+        val code = "perfect:$day"
+        if (code in s.granted) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
+        if (!isPerfect(s, day)) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
+        val e = Event(id, day, now, title = title, source = Source.AUTO, xp = emptyMap(), gold = PERFECT_GOLD)
+        val next = s.copy(events = s.events + e, granted = s.granted + code, chests = s.chests + 1)
+        return Done(next, e, lvl, lvl)
+    }
+
+    // ---------------- winter event ----------------
+
+    const val SNOWFLAKES_GOAL = 15
+
+    /** "Winter Lights" runs every year from 20 December to 10 January. */
+    fun winterOn(day: LocalDate): Boolean = (day.monthValue == 12 && day.dayOfMonth >= 20) || (day.monthValue == 1 && day.dayOfMonth <= 10)
+
+    /** The event's key by the year it starts in (December). */
+    fun winterKey(day: LocalDate): String = "winter" + (if (day.monthValue == 1) day.year - 1 else day.year)
+
+    /** The extra quest of the day while the event runs. */
+    fun winterQuest(day: LocalDate): Quest? =
+        if (!winterOn(day)) null else Content.WINTER_QUESTS[Math.floorMod(day.toEpochDay(), Content.WINTER_QUESTS.size.toLong()).toInt()]
+
+    /** Snowflakes: one for each ritual done during this year's event, three for each winter quest. */
+    fun snowflakes(s: GameState, today: LocalDate): Int {
+        if (!winterOn(today)) return 0
+        val key = winterKey(today)
+        return s.events.filter { winterOn(it.day) && winterKey(it.day) == key }
+            .sumOf { e -> if (e.questId?.startsWith("w_") == true) 3 else if (e.ritualId != null) 1 else 0 }
+    }
+
+    /** 15 snowflakes: the legendary Winter Lights Scarf (+10% Charisma) and the Keeper of Lights title. */
+    fun claimWinter(s: GameState, today: LocalDate, id: String): GameState? {
+        val key = winterKey(today)
+        if (!winterOn(today) || key in s.granted || snowflakes(s, today) < SNOWFLAKES_GOAL) return null
+        val item = Item(id, Slot.AMULET, Rarity.LEGENDARY, Stat.CHA, Content.WINTER_SCARF)
+        return s.copy(items = s.items + item, granted = s.granted + key + "winter_keeper")
     }
 
     fun buy(s: GameState, r: Reward, now: Long, id: String): Done {
@@ -300,6 +367,9 @@ object Rules {
                 "early_bird" -> s.events.count { it.title.isNotBlank() && hourOf(it.at) in 4..6 } >= 10
                 "focused" -> s.events.count { it.source == Source.TIMER } >= 10
                 "walker" -> s.events.filter { e -> s.rituals.any { it.id == e.ritualId && it.check == Check.STEPS } }.sumOf { it.amount } >= 100_000
+                "perfect7" -> perfectDays(s) >= 7
+                "lucky" -> s.events.count { it.crit } >= 25
+                "winter_keeper" -> "winter_keeper" in s.granted
                 "founder" -> s.hero != null && s.hero.createdDay < FIRST_SEASON_END
                 "awakened" -> "chapter1" in s.granted
                 "wanderer" -> "chapter2" in s.granted

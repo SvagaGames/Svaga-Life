@@ -55,7 +55,7 @@ fun className(c: HeroClass) = when (c) {
 // ======================= Hero =======================
 
 @Composable
-fun HeroScreen(vm: Vm, onSettings: () -> Unit) {
+fun HeroScreen(vm: Vm, onSettings: () -> Unit, onChronicle: () -> Unit = {}) {
     val s = vm.state
     val h = s.hero ?: return
     val lv = Rules.heroLevel(s)
@@ -63,6 +63,7 @@ fun HeroScreen(vm: Vm, onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             H1(tr("ГЕРОЙ", "HERO"), Modifier.weight(1f))
+            Text("📜", fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onChronicle).padding(8.dp))
             Icon(Icons.Filled.Settings, null, tint = Muted, modifier = Modifier.clip(CircleShape).clickable(onClick = onSettings).padding(8.dp))
         }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

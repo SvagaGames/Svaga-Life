@@ -78,14 +78,16 @@ fun App(vm: Vm = viewModel()) {
             var tab by rememberSaveable { mutableStateOf(Tab.DAY) }
             var focus by rememberSaveable { mutableStateOf(false) }
             var settings by rememberSaveable { mutableStateOf(false) }
+            var chronicle by rememberSaveable { mutableStateOf(false) }
             when {
                 focus -> FocusScreen(vm) { focus = false }
                 settings -> SettingsScreen(vm) { settings = false }
+                chronicle -> ChronicleScreen(vm) { chronicle = false }
                 else -> Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f)) {
                         when (tab) {
                             Tab.DAY -> DayScreen(vm, onFocus = { focus = true })
-                            Tab.HERO -> HeroScreen(vm, onSettings = { settings = true })
+                            Tab.HERO -> HeroScreen(vm, onSettings = { settings = true }, onChronicle = { chronicle = true })
                             Tab.BOSSES -> BossesScreen(vm)
                             Tab.MAP -> MapScreen(vm)
                             Tab.SHOP -> ShopScreen(vm)
@@ -95,9 +97,10 @@ fun App(vm: Vm = viewModel()) {
                     BottomBar(tab) { tab = it }
                 }
             }
-            if (focus || settings) BackHandler { focus = false; settings = false }
+            if (focus || settings || chronicle) BackHandler { focus = false; settings = false; chronicle = false }
         }
         vm.levelUp?.let { LevelUpDialog(vm, it) }
+        if (vm.perfectDay && vm.levelUp == null) PerfectDayDialog(vm)
         vm.toast?.let { t ->
             LaunchedEffect(t) {
                 delay(2600)
@@ -167,6 +170,31 @@ private fun LevelUpDialog(vm: Vm, level: Int) {
             )
             Spacer(Modifier.height(18.dp))
             PixelButton(tr("УРА!", "HOORAY!"), { vm.dismissLevelUp() }, color = Gold)
+        }
+    }
+}
+
+@Composable
+private fun PerfectDayDialog(vm: Vm) {
+    val glow by rememberInfiniteTransition(label = "glow").animateFloat(0.92f, 1.08f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "s")
+    Dialog(onDismissRequest = { vm.perfectDay = false }) {
+        Column(
+            Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0xFF0B2230)).border(2.dp, Cyan, RoundedCornerShape(22.dp)).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("💎", fontSize = 56.sp, modifier = Modifier.graphicsLayer { scaleX = glow; scaleY = glow })
+            Spacer(Modifier.height(12.dp))
+            Text(tr("ИДЕАЛЬНЫЙ ДЕНЬ!", "PERFECT DAY!"), color = Cyan, fontSize = 15.sp, fontFamily = Pixel, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            Body(
+                tr("Все ритуалы и задания дня выполнены. Награда: +${com.svaga.life.core.Rules.PERFECT_GOLD} 🪙 и сундук.",
+                    "Every ritual and quest of the day is done. Reward: +${com.svaga.life.core.Rules.PERFECT_GOLD} 🪙 and a chest."),
+                color = Muted, align = TextAlign.Center,
+            )
+            Spacer(Modifier.height(6.dp))
+            Small(tr("Идеальных дней: ${com.svaga.life.core.Rules.perfectDays(vm.state)}", "Perfect days: ${com.svaga.life.core.Rules.perfectDays(vm.state)}"))
+            Spacer(Modifier.height(18.dp))
+            PixelButton(tr("ЛЕГЕНДА!", "LEGENDARY!"), { vm.perfectDay = false }, color = Cyan)
         }
     }
 }

@@ -111,8 +111,15 @@ fun DayScreen(vm: Vm, onFocus: () -> Unit) {
         }
 
         // ---------- rituals ----------
-        Section(tr("Ритуалы", "Rituals"))
         val rituals = s.rituals.filter { !it.archived }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Section(tr("Ритуалы", "Rituals"))
+            Spacer(Modifier.weight(1f))
+            val total = rituals.size + Rules.QUESTS_PER_DAY
+            val doneCount = rituals.count { Rules.doneOn(s, it.id, today) } + vm.quests().count { Rules.questDoneOn(s, it.id, today) }
+            val perfect = "perfect:$today" in s.granted
+            Small(if (perfect) tr("💎 Идеальный день!", "💎 Perfect day!") else "💎 $doneCount/$total", Modifier.padding(end = 20.dp, top = 10.dp), color = if (perfect) Cyan else Muted)
+        }
         if (rituals.isEmpty()) Small(tr("Пока нет ритуалов — добавь первый.", "No rituals yet — add the first one."), Modifier.padding(horizontal = 20.dp))
         rituals.forEach { r ->
             var menu by remember(r.id) { mutableStateOf(false) }
@@ -161,6 +168,9 @@ fun DayScreen(vm: Vm, onFocus: () -> Unit) {
             }
         }
 
+        // ---------- winter event ----------
+        vm.winterQuest()?.let { wq -> WinterCard(vm, wq, onPhoto = { photoFor = wq; camera.launch(null) }) }
+
         // ---------- focus ----------
         Spacer(Modifier.height(16.dp))
         PixelButton(tr("⏱ ФОКУС-СЕССИЯ", "⏱ FOCUS SESSION"), onFocus, Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Color(0xFFFFB547))
@@ -169,6 +179,51 @@ fun DayScreen(vm: Vm, onFocus: () -> Unit) {
     }
 
     if (adding) AddRitualDialog(vm) { adding = false }
+}
+
+/** "Winter Lights", 20 December – 10 January: a winter quest a day and snowflakes for the scarf. */
+@Composable
+private fun WinterCard(vm: Vm, q: Quest, onPhoto: () -> Unit) {
+    val flakes = vm.snowflakes()
+    val claimed = vm.winterClaimed()
+    val ice = Color(0xFF9FDBFF)
+    Section(tr("❄️ Зимние огни", "❄️ Winter Lights"))
+    Small(
+        tr("До 10 января: ритуал — 1 снежинка, зимнее задание — 3. Собери ${Rules.SNOWFLAKES_GOAL} — получишь легендарный шарф.",
+            "Until 10 January: a ritual is 1 snowflake, a winter quest is 3. Collect ${Rules.SNOWFLAKES_GOAL} for a legendary scarf."),
+        Modifier.padding(horizontal = 20.dp),
+    )
+    Spacer(Modifier.height(6.dp))
+    val done = Rules.questDoneOn(vm.state, q.id, vm.today)
+    var menu by remember(q.id) { mutableStateOf(false) }
+    Box {
+        DeedRow(q.emoji, q.title.get(RU), tr("Зимнее задание · ❄×3", "Winter quest · ❄×3"), q.xp, done, ice, { vm.tickQuest(q) }, { menu = true })
+        DropdownMenu(menu, { menu = false }) {
+            if (!done) DropdownMenuItem(text = { Text(tr("Отметить с фото (100% опыта)", "Tick with a photo (100% XP)")) }, onClick = {
+                menu = false; onPhoto()
+            }, leadingIcon = { Icon(Icons.Filled.PhotoCamera, null) })
+        }
+    }
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), border = ice.copy(alpha = 0.5f), padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🧣", fontSize = 26.sp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Body(tr("Шарф Зимних огней", "Winter Lights Scarf"), weight = FontWeight.SemiBold)
+                Small(tr("Легендарный амулет: +10% Обаяния", "Legendary amulet: +10% Charisma"))
+            }
+            Text("❄ ${flakes.coerceAtMost(Rules.SNOWFLAKES_GOAL)}/${Rules.SNOWFLAKES_GOAL}", color = ice, fontSize = 11.sp, fontFamily = Pixel)
+        }
+        Spacer(Modifier.height(8.dp))
+        Bar(flakes.toFloat() / Rules.SNOWFLAKES_GOAL, ice)
+        if (!claimed && flakes >= Rules.SNOWFLAKES_GOAL) {
+            Spacer(Modifier.height(10.dp))
+            PixelButton(tr("ЗАБРАТЬ ШАРФ", "CLAIM THE SCARF"), { vm.claimWinter() }, Modifier.fillMaxWidth(), color = ice)
+        } else if (claimed) {
+            Spacer(Modifier.height(6.dp))
+            Small(tr("Шарф получен — загляни в снаряжение героя.", "Scarf received — check your hero's gear."), color = Green)
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

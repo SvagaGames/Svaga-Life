@@ -43,7 +43,13 @@ class Store(ctx: Context) {
         file.delete()
     }
 
+    /** When the save file last changed (the widget may tick a ritual while the app sleeps). */
+    fun modified(): Long = file.lastModified()
+
     companion object {
+        /** The app and the widget write the same file; one writer at a time. */
+        val lock = Any()
+
         private fun stats(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { Stat.of(a!!.getString(it)) }
 
         fun encode(s: GameState): JSONObject = JSONObject().apply {
@@ -58,7 +64,7 @@ class Store(ctx: Context) {
             }))
             put("events", JSONArray(s.events.map { e ->
                 JSONObject().put("id", e.id).put("day", e.day.toString()).put("at", e.at).put("ritual", e.ritualId).put("quest", e.questId)
-                    .put("title", e.title).put("source", e.source.code).put("gold", e.gold).put("amount", e.amount)
+                    .put("title", e.title).put("source", e.source.code).put("gold", e.gold).put("amount", e.amount).put("crit", e.crit)
                     .put("xp", JSONObject().apply { e.xp.forEach { (k, v) -> put(k.code, v) } })
             }))
             put("rewards", JSONArray(s.rewards.map { JSONObject().put("id", it.id).put("title", it.title).put("emoji", it.emoji).put("cost", it.cost) }))
@@ -105,7 +111,7 @@ class Store(ctx: Context) {
                         e.optString("ritual").ifBlank { null }?.takeIf { it != "null" }, e.optString("quest").ifBlank { null }?.takeIf { it != "null" },
                         e.optString("title"), Source.of(e.optString("source")),
                         xo.keys().asSequence().mapNotNull { k -> Stat.of(k)?.let { it to xo.getInt(k) } }.toMap(),
-                        e.optInt("gold"), e.optInt("amount"),
+                        e.optInt("gold"), e.optInt("amount"), e.optBoolean("crit"),
                     )
                 },
                 rewards = arr("rewards").list { Reward(it.getString("id"), it.getString("title"), it.optString("emoji"), it.getInt("cost")) },

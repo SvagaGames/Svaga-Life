@@ -83,6 +83,9 @@ object Content {
     val TITLES = listOf(
         Title("first_step", "🌱", Text2("Первый шаг", "First step"), Text2("Сделай первое дело", "Do your first deed")),
         Title("founder", "❄️", Text2("Основатель", "Founder"), Text2("Создай героя в первый сезон — зиму 2026/27", "Create your hero in the first season — winter 2026/27")),
+        Title("perfect7", "💎", Text2("Безупречный", "Flawless"), Text2("Проведи 7 идеальных дней", "Have 7 perfect days")),
+        Title("lucky", "🍀", Text2("Счастливчик", "Lucky one"), Text2("Нанеси 25 критических ударов", "Land 25 critical hits")),
+        Title("winter_keeper", "🎆", Text2("Хранитель огней", "Keeper of Lights"), Text2("Собери 15 снежинок в ивенте «Зимние огни»", "Collect 15 snowflakes in the Winter Lights event")),
         Title("awakened", "🌅", Text2("Пробудившийся", "Awakened"), Text2("Пройди Главу 1", "Finish Chapter 1")),
         Title("wanderer", "🌾", Text2("Странник степей", "Steppe Wanderer"), Text2("Пройди Главу 2", "Finish Chapter 2")),
         Title("scholar", "📚", Text2("Звёздный книжник", "Star Scholar"), Text2("Пройди Главу 3", "Finish Chapter 3")),
@@ -130,8 +133,24 @@ object Content {
         Stat.SPI to Text2("духа", "of Spirit"), Stat.CHA to Text2("обаяния", "of Charm"), Stat.CRA to Text2("мастерства", "of Mastery"),
     )
 
+    /** Item bases from this number on are unique event items with their own names. */
+    const val WINTER_SCARF = 100
+
     fun itemName(i: Item, ru: Boolean): String =
-        ITEM_BASES.getValue(i.slot)[i.base.coerceIn(0, 2)].get(ru) + " " + STAT_OF.getValue(i.stat).get(ru)
+        if (i.base == WINTER_SCARF) Text2("Шарф Зимних огней", "Winter Lights Scarf").get(ru)
+        else ITEM_BASES.getValue(i.slot)[i.base.coerceIn(0, 2)].get(ru) + " " + STAT_OF.getValue(i.stat).get(ru)
+
+    /** "Winter Lights": one extra quest a day from 20 December to 10 January. */
+    val WINTER_QUESTS = listOf(
+        Quest("w_walk", AGI, 50, "⛄", Text2("Прогуляйся по зимней улице 20 минут", "Take a 20-minute winter walk")),
+        Quest("w_card", CHA, 50, "💌", Text2("Поздравь того, с кем давно не говорил", "Greet someone you haven't talked to in a while")),
+        Quest("w_tidy", CRA, 50, "🎄", Text2("Наведи порядок в одном углу дома", "Tidy up one corner of your home")),
+        Quest("w_plan", INT, 50, "📜", Text2("Запиши три цели на новый год", "Write down three goals for the new year")),
+        Quest("w_tea", SPI, 50, "🍵", Text2("Выпей чай без телефона, 10 минут тишины", "Have tea without your phone: 10 quiet minutes")),
+        Quest("w_snow", STR, 50, "❄️", Text2("Сделай 40 приседаний или почисти снег", "Do 40 squats or shovel some snow")),
+        Quest("w_gift", CHA, 50, "🎁", Text2("Сделай кому-то маленький подарок", "Give someone a small gift")),
+        Quest("w_learn", INT, 50, "✨", Text2("Узнай что-то новое о зимних традициях", "Learn something new about winter traditions")),
+    )
 
     /** Ready-made bosses: big goals with a picture. */
     data class BossTemplate(val code: String, val emoji: String, val stat: Stat?, val hp: Int, val title: Text2)

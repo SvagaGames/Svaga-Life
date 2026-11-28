@@ -84,6 +84,8 @@ data class Event(
     val gold: Int,
     /** Raw value for automatic and timed things: steps, focus minutes, sleep minutes. */
     val amount: Int = 0,
+    /** A critical hit: the deed gave double experience. */
+    val crit: Boolean = false,
 ) {
     val totalXp: Int get() = xp.values.sum()
 }

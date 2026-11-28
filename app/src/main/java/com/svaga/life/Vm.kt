@@ -59,11 +59,33 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     private fun newId() = UUID.randomUUID().toString().take(12)
 
+    /** Last change of the save file this screen knows about; a newer one came from the widget. */
+    @Volatile private var known = store.modified()
+
     private fun commit(next: GameState) {
         state = next
         val s = next
-        viewModelScope.launch(Dispatchers.IO) { store.save(s) }
+        viewModelScope.launch(Dispatchers.IO) {
+            synchronized(Store.lock) {
+                store.save(s)
+                known = store.modified()
+            }
+            DayWidget.refresh(getApplication())
+        }
         schedulePush()
+    }
+
+    private suspend fun reloadIfWidgetChanged() {
+        val fresh = withContext(Dispatchers.IO) {
+            synchronized(Store.lock) {
+                val m = store.modified()
+                if (m > known) { known = m; store.load() } else null
+            }
+        }
+        if (fresh != null) {
+            state = fresh
+            schedulePush()
+        }
     }
 
     // ---------------- Svaga ID & cloud copy ----------------
@@ -131,7 +153,10 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     private fun adopt(remote: GameState) {
         state = remote
-        viewModelScope.launch(Dispatchers.IO) { store.save(remote) }
+        viewModelScope.launch(Dispatchers.IO) {
+            synchronized(Store.lock) { store.save(remote); known = store.modified() }
+            DayWidget.refresh(getApplication())
+        }
         toast = tr("Герой загружен из Svaga ID", "Hero loaded from Svaga ID")
     }
 
@@ -190,8 +215,12 @@ class Vm(app: Application) : AndroidViewModel(app) {
         when (d.refused) {
             null -> {
                 commit(d.state)
-                d.event?.let { e -> toast = okText ?: "+${e.totalXp} ${tr("опыта", "XP")} · +${e.gold} 🪙" }
+                d.event?.let { e ->
+                    toast = okText ?: if (e.crit) tr("⚡ КРИТ! ×2: +${e.totalXp} опыта · +${e.gold} 🪙", "⚡ CRIT! ×2: +${e.totalXp} XP · +${e.gold} 🪙")
+                    else "+${e.totalXp} ${tr("опыта", "XP")} · +${e.gold} 🪙"
+                }
                 if (d.leveledUp) levelUp = d.levelAfter
+                checkPerfectDay()
             }
             Refusal.DAILY_CAP -> toast = tr("Лимит отметок на сегодня. Шаги, таймер и фото всё ещё дают опыт.", "Today's tick limit is reached. Steps, timer and photos still count.")
             Refusal.NO_GOLD -> toast = tr("Не хватает золота", "Not enough gold")
@@ -199,6 +228,28 @@ class Vm(app: Application) : AndroidViewModel(app) {
             Refusal.ALREADY_DONE -> Unit
             Refusal.NO_HERO -> Unit
         }
+    }
+
+    /** Shown once when the day becomes perfect (all rituals and quests). */
+    var perfectDay by mutableStateOf(false)
+
+    private fun checkPerfectDay() {
+        val d = Rules.claimPerfectDay(state, today, System.currentTimeMillis(), newId(), tr("Идеальный день", "Perfect day"))
+        if (d.refused != null) return
+        commit(d.state)
+        perfectDay = true
+    }
+
+    // ---------------- winter event ----------------
+
+    fun winterQuest() = Rules.winterQuest(today)
+    fun snowflakes() = Rules.snowflakes(state, today)
+    fun winterClaimed() = Rules.winterKey(today) in state.granted
+
+    fun claimWinter() {
+        val next = Rules.claimWinter(state, today, newId()) ?: return
+        commit(next)
+        toast = tr("🎆 Шарф Зимних огней твой! +10% Обаяния, титул «Хранитель огней»", "🎆 The Winter Lights Scarf is yours! +10% Charisma, title Keeper of Lights")
     }
 
     fun dismissLevelUp() {
@@ -209,6 +260,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         today = LocalDate.now()
+        viewModelScope.launch { reloadIfWidgetChanged() }
         syncHealth()
         syncNow(loadFriends = true)
     }
@@ -249,7 +301,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
     }
 
     fun resetGame() {
-        store.reset()
+        synchronized(Store.lock) { store.reset() }
+        DayWidget.refresh(getApplication())
         state = GameState()
         // the cloud copy goes too, otherwise the old hero would come back on the next sync
         if (sync.signedIn) viewModelScope.launch(Dispatchers.IO) { runCatching { sync.deleteCloud() } }
@@ -303,7 +356,10 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 if (dr.leveledUp) levelUp = dr.levelAfter
             }
         }
-        if (s !== state) commit(s)
+        if (s !== state) {
+            commit(s)
+            checkPerfectDay()
+        }
     }
 
     // ---------------- health ----------------
@@ -349,6 +405,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         if (gained > 0) {
             commit(s)
             toast = tr("Засчитано автоматически: +$gained опыта", "Counted automatically: +$gained XP")
+            checkPerfectDay()
         }
     }
 
