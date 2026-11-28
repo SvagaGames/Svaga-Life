@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Storefront
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
 enum class Tab(val icon: ImageVector, val ru: String, val en: String) {
     DAY(Icons.Filled.WbSunny, "День", "Day"),
     HERO(Icons.Filled.Person, "Герой", "Hero"),
+    HOME(Icons.Filled.Home, "Дом", "Home"),
     BOSSES(Icons.Filled.Whatshot, "Боссы", "Bosses"),
     MAP(Icons.Filled.Map, "Карта", "Map"),
     SHOP(Icons.Filled.Storefront, "Лавка", "Shop"),
@@ -92,6 +94,7 @@ fun App(vm: Vm = viewModel()) {
                             Tab.HERO -> HeroScreen(vm, onSettings = { settings = true }, onChronicle = { chronicle = true })
                             Tab.BOSSES -> BossesScreen(vm)
                             Tab.MAP -> MapScreen(vm, onBook = { book = true })
+                            Tab.HOME -> HomeScreen(vm)
                             Tab.SHOP -> ShopScreen(vm)
                         }
                     }

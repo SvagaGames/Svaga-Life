@@ -214,7 +214,8 @@ fun GearSection(vm: Vm) {
         Spacer(Modifier.height(8.dp))
     }
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 10.dp) {
-        Slot.entries.forEach { slot ->
+        // pets live in the Home tab now; the old pet slot shows only if something is in it
+        Slot.entries.filter { it != Slot.PET || s.items.any { i -> i.slot == Slot.PET } }.forEach { slot ->
             val worn = s.equipped[slot]?.let { id -> s.items.firstOrNull { it.id == id } }
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { picking = slot }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(Content.ITEM_EMOJI.getValue(slot), fontSize = 20.sp, modifier = Modifier.width(34.dp))
@@ -227,11 +228,19 @@ fun GearSection(vm: Vm) {
             }
         }
     }
-    val bonus = Rules.gearBonus(s)
+    val bonus = com.svaga.life.core.Home.bonus(s).filterValues { it > 0 }
     if (bonus.isNotEmpty()) Small(
-        tr("Бонус к опыту: ", "XP bonus: ") + bonus.entries.joinToString("  ") { "${look(it.key).emoji} +${it.value}%" },
+        tr("Бонус к опыту (снаряжение, питомец, дом): ", "XP bonus (gear, pet, home): ") + bonus.entries.joinToString("  ") { "${look(it.key).emoji} +${it.value}%" },
         Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
     )
+    // the forge: three of a kind melt into one better item
+    val melt = com.svaga.life.core.Rarity.entries.dropLast(1).firstOrNull { r -> s.items.count { it.rarity == r && s.equipped[it.slot] != it.id } >= 3 }
+    if (melt != null) {
+        PixelButton(
+            tr("⚒ КУЗНИЦА: 3 × ${rarityName(melt).uppercase()} → 1 ЛУЧШЕ", "⚒ FORGE: 3 × ${rarityName(melt).uppercase()} → 1 BETTER"),
+            { vm.forge(melt) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), color = Cyan, filled = false,
+        )
+    }
     if (s.items.isEmpty() && s.chests == 0) Small(tr("Сундук даётся за каждый новый уровень и за побеждённых боссов.", "You get a chest for every new level and every defeated boss."), Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
 
     picking?.let { slot -> SlotDialog(vm, slot) { picking = null } }

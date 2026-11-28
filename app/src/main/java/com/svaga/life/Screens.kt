@@ -68,7 +68,18 @@ fun HeroScreen(vm: Vm, onSettings: () -> Unit, onChronicle: () -> Unit = {}) {
         }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             val bob by rememberInfiniteTransition(label = "bob").animateFloat(0f, -6f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "b")
-            Sprite(h.race, h.color, Modifier.size(128.dp).graphicsLayer { translationY = bob })
+            Box(contentAlignment = Alignment.Center) {
+                Sprite(h.race, h.color, Modifier.size(128.dp).graphicsLayer { translationY = bob })
+                // worn gear on the hero, coloured by rarity
+                val gear = s.equipped.mapNotNull { (slot, id) -> s.items.firstOrNull { it.id == id }?.let { slot to rarityColor(it.rarity) } }.toMap()
+                GearOverlay(gear, Modifier.size(128.dp).graphicsLayer { translationY = bob })
+                // the companion pet sits next to the hero
+                com.svaga.life.core.Home.active(s)?.let { p ->
+                    val st = com.svaga.life.core.Home.STAGES.indexOf(com.svaga.life.core.Home.stage(s, p))
+                    Text(com.svaga.life.core.Home.kind(p.kind).emoji, fontSize = (26 + st * 4).sp,
+                        modifier = Modifier.align(Alignment.BottomEnd).offset(x = 52.dp).graphicsLayer { translationY = -bob })
+                }
+            }
             Spacer(Modifier.height(8.dp))
             H2(h.name)
             Small(tr("Уровень ${lv.level}", "Level ${lv.level}") + (h.heroClass?.let { " · " + className(it) } ?: ""))

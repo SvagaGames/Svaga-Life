@@ -4,6 +4,7 @@ import android.content.Context
 import com.svaga.life.core.Boss
 import com.svaga.life.core.Check
 import com.svaga.life.core.Item
+import com.svaga.life.core.Pet
 import com.svaga.life.core.Rarity
 import com.svaga.life.core.Rules
 import com.svaga.life.core.Slot
@@ -84,6 +85,13 @@ class Store(ctx: Context) {
             put("equipped", JSONObject().apply { s.equipped.forEach { (k, v) -> put(k.code, v) } })
             put("chests", s.chests)
             put("chestLevel", s.chestLevel)
+            put("pets", JSONArray(s.pets.map { p ->
+                JSONObject().put("id", p.id).put("kind", p.kind).put("name", p.name).put("at", p.adoptedAt).put("deeds", p.deedsAtAdoption).put("bonus", p.bonusDeeds)
+            }))
+            put("activePet", s.activePet)
+            put("eggs", s.eggs)
+            put("homeLevel", s.homeLevel)
+            put("furniture", JSONArray(s.furniture))
         }
 
         fun decode(o: JSONObject): GameState {
@@ -131,6 +139,13 @@ class Store(ctx: Context) {
                 },
                 equipped = (o.optJSONObject("equipped") ?: JSONObject()).let { e -> e.keys().asSequence().mapNotNull { k -> Slot.of(k)?.let { it to e.getString(k) } }.toMap() },
                 chests = o.optInt("chests"),
+                pets = arr("pets").list { p ->
+                    Pet(p.getString("id"), p.optString("kind", "cat"), p.optString("name"), p.optLong("at"), p.optInt("deeds"), p.optInt("bonus"))
+                },
+                activePet = o.optString("activePet").ifBlank { null }?.takeIf { it != "null" },
+                eggs = o.optInt("eggs"),
+                homeLevel = o.optInt("homeLevel"),
+                furniture = arr("furniture").let { a -> (0 until a.length()).map { a.getString(it) } },
             ).let { st ->
                 // saves from 0.1 have no chest counter: start it at the current level, so old levels don't pour out chests
                 st.copy(chestLevel = if (o.has("chestLevel")) o.getInt("chestLevel") else Rules.heroLevel(st).level)

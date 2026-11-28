@@ -145,4 +145,12 @@ data class GameState(
     val chests: Int = 0,
     /** Levels whose chest was already given. */
     val chestLevel: Int = 1,
+    val pets: List<Pet> = emptyList(),
+    val activePet: String? = null,
+    /** Unhatched eggs. */
+    val eggs: Int = 0,
+    /** 0 = shelter … 4 = castle. */
+    val homeLevel: Int = 0,
+    /** Furniture codes placed in the house. */
+    val furniture: List<String> = emptyList(),
 )

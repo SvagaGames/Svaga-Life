@@ -125,11 +125,18 @@ object Rules {
     }
 
     /** Writes the event; every new hero level brings a chest. */
+    /** Gold for a deed: a tenth of its experience, plus the fireplace. */
+    fun goldFor(s: GameState, xp: Int): Int = xp / 10 * (100 + Home.goldBonus(s)) / 100
+
     private fun record(s: GameState, e: Event): Done {
         val before = heroLevel(s).level
         var next = s.copy(events = s.events + e)
         val after = heroLevel(next).level
-        if (after > next.chestLevel) next = next.copy(chests = next.chests + (after - next.chestLevel), chestLevel = after)
+        if (after > next.chestLevel) {
+            // a chest for every new level, and an egg on some of them
+            val eggs = Home.EGG_LEVELS.count { it in (next.chestLevel + 1)..after }
+            next = next.copy(chests = next.chests + (after - next.chestLevel), chestLevel = after, eggs = next.eggs + eggs)
+        }
         return Done(next, e, before, after)
     }
 
@@ -141,10 +148,10 @@ object Rules {
         if (r.check != Check.MANUAL && source == Source.AUTO && amount < r.target) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
         val streakBefore = streak(s, r, day.minusDays(1))
         val crit = isCrit(id)
-        val raw = spread(r.xp * (if (crit) 2 else 1), r.stats, source, streakMultiplier(streakBefore + 1), s.hero.heroClass, gearBonus(s))
+        val raw = spread(r.xp * (if (crit) 2 else 1), r.stats, source, streakMultiplier(streakBefore + 1), s.hero.heroClass, Home.bonus(s))
         val xp = capManual(s, day, source, raw) ?: return Done(s, null, lvl, lvl, Refusal.DAILY_CAP)
         val total = xp.values.sum()
-        return record(s, Event(id, day, now, ritualId = r.id, title = r.title, source = source, xp = xp, gold = total / 10, amount = amount, crit = crit))
+        return record(s, Event(id, day, now, ritualId = r.id, title = r.title, source = source, xp = xp, gold = goldFor(s, total), amount = amount, crit = crit))
     }
 
     fun completeQuest(s: GameState, q: Quest, day: LocalDate, source: Source, now: Long, id: String, title: String): Done {
@@ -152,9 +159,9 @@ object Rules {
         if (s.hero == null) return Done(s, null, lvl, lvl, Refusal.NO_HERO)
         if (questDoneOn(s, q.id, day)) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
         val crit = isCrit(id)
-        val raw = spread(q.xp * (if (crit) 2 else 1), listOf(q.stat), source, 1.0, s.hero.heroClass, gearBonus(s))
+        val raw = spread(q.xp * (if (crit) 2 else 1), listOf(q.stat), source, 1.0, s.hero.heroClass, Home.bonus(s))
         val xp = capManual(s, day, source, raw) ?: return Done(s, null, lvl, lvl, Refusal.DAILY_CAP)
-        return record(s, Event(id, day, now, questId = q.id, title = title, source = source, xp = xp, gold = xp.values.sum() / 10, crit = crit))
+        return record(s, Event(id, day, now, questId = q.id, title = title, source = source, xp = xp, gold = goldFor(s, xp.values.sum()), crit = crit))
     }
 
     /** A focus session of [minutes]: Mastery and Mind, 2 experience a minute, at least 15 minutes, at most 120 counted. */
@@ -162,8 +169,8 @@ object Rules {
         val lvl = heroLevel(s).level
         if (s.hero == null) return Done(s, null, lvl, lvl, Refusal.NO_HERO)
         if (minutes < FOCUS_MIN_MINUTES) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
-        val xp = spread(minutes.coerceAtMost(120) * 2, listOf(stat), Source.TIMER, 1.0, s.hero.heroClass, gearBonus(s))
-        return record(s, Event(id, day, now, title = title, source = Source.TIMER, xp = xp, gold = xp.values.sum() / 10, amount = minutes))
+        val xp = spread(minutes.coerceAtMost(120) * 2, listOf(stat), Source.TIMER, 1.0, s.hero.heroClass, Home.bonus(s))
+        return record(s, Event(id, day, now, title = title, source = Source.TIMER, xp = xp, gold = goldFor(s, xp.values.sum()), amount = minutes))
     }
 
     // ---------------- critical hits ----------------
@@ -327,7 +334,7 @@ object Rules {
     fun chapter5(s: GameState): List<Step> = listOf(
         Step("cha5", statLevel(s, Stat.CHA) >= 5),
         Step("quests30", s.events.count { it.questId != null } >= 30),
-        Step("rewards3", s.purchases.size >= 3),
+        Step("rewards3", s.purchases.count { !it.rewardId.endsWith(":") } >= 3),
         Step("titles6", titles(s).size >= 6),
         Step("level15", heroLevel(s).level >= 15),
     )
@@ -447,6 +454,8 @@ object Rules {
             events = s.events + e,
             bosses = s.bosses.map { if (it.id == b.id) it.copy(defeatedAt = now) else it },
             chests = s.chests + chestsFor(b.hp),
+            // every beaten boss leaves an egg behind
+            eggs = s.eggs + 1,
         )
         return Done(next, e, lvl, lvl)
     }
@@ -465,13 +474,17 @@ object Rules {
             r < 4000 -> Rarity.RARE
             else -> Rarity.COMMON
         }
-        val slot = Slot.entries[Math.floorMod(roll / 7, Slot.entries.size)]
+        // pets now hatch from eggs, so chests give gear for the other five slots
+        val gearSlots = Slot.entries.filter { it != Slot.PET }
+        val slot = gearSlots[Math.floorMod(roll / 7, gearSlots.size)]
         val stat = Stat.entries[Math.floorMod(roll / 41, Stat.entries.size)]
         val item = Item(id, slot, rarity, stat, Math.floorMod(roll / 251, 3))
         val worn = s.equipped[slot]
         // the first item for an empty slot is put on right away
         val eq = if (worn == null) s.equipped + (slot to id) else s.equipped
-        return s.copy(chests = s.chests - 1, items = s.items + item, equipped = eq) to item
+        // one chest in seven also has an egg in it
+        val egg = if (Math.floorMod(roll / 997, 7) == 0) 1 else 0
+        return s.copy(chests = s.chests - 1, items = s.items + item, equipped = eq, eggs = s.eggs + egg) to item
     }
 
     fun equip(s: GameState, item: Item): GameState = s.copy(equipped = s.equipped + (item.slot to item.id))

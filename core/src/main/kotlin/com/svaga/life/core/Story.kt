@@ -210,6 +210,17 @@ object Story {
             l(S, "…Хм. А это что там, за краем карты? Огонёк? Ладно. Это история на потом. На хорошее «потом».", "…Hm. What's that beyond the edge of the map? A light? Never mind. That's a story for later. A good kind of \"later\"."),
         )) { s, _ -> "chapter6" in s.granted },
 
+        Scene("first_pet", Text2("Новый друг", "A new friend"), 0, listOf(
+            l(S, "Ой-ой, кто это у нас вылупился?! Привет, малыш!", "Oh my, who just hatched?! Hello, little one!"),
+            l(S, "Питомцы растут от тех же дел, что и ты. Ты делаешь — он крепнет. А он помогает тебе в своей характеристике.", "Pets grow from the same deeds you do. You act — it gets stronger. And it helps you in its stat."),
+            l(Speaker.MOH, "Хорошо, когда рядом кто-то живой. Даже Туман отступает от тёплого гнезда.", "It's good to have someone alive beside you. Even the Fog backs away from a warm nest."),
+        )) { s, _ -> s.pets.isNotEmpty() },
+
+        Scene("new_home", Text2("Новоселье", "Housewarming"), 0, listOf(
+            l(S, "Своя крыша над головой! Теперь есть куда возвращаться после дальних походов.", "A roof of your own! Now there's somewhere to come back to after long journeys."),
+            l(Speaker.ISKRA, "Дом, {name}, — это тоже мастерская. Каждая вещь в нём помогает тебе расти. Обустраивай с умом!", "A home, {name}, is a workshop too. Everything in it helps you grow. Furnish it wisely!"),
+        )) { s, _ -> s.homeLevel >= 1 },
+
         Scene("winter", Text2("Зимние огни", "Winter Lights"), 0, listOf(
             l(S, "{name}, смотри — снег! В шести землях наступили Зимние огни.", "{name}, look — snow! Winter Lights have come to the six lands."),
             l(S, "Раз в год на каждом доме зажигают фонарь за каждое сделанное дело. Туман зимой особенно густой, а огни — особенно яркие.", "Once a year a lantern is lit on every house for every deed done. The Fog is thickest in winter, and the lights are brightest."),

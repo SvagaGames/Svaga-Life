@@ -229,6 +229,75 @@ class RulesTest {
         assertTrue(Story.SCENES.first { it.code == "epilogue" }.trigger(s, d0))
     }
 
+    @Test fun petsHatchGrowAndHelp() {
+        var s = base().copy(eggs = 2)
+        val (a, p) = Home.hatch(s, 2, "pet1", 0)!!   // owl: Mind
+        s = a
+        assertEquals("owl", p.kind)
+        assertEquals("pet1", s.activePet)
+        assertEquals(1, s.eggs)
+        assertEquals(2, Home.bonus(s)[Stat.INT])
+        // the same kind again gives growth instead of a twin
+        val (b, again) = Home.hatch(s, 2 + Home.PETS.size, "pet2", 0)!!
+        assertEquals(1, b.pets.size)
+        assertEquals(15, Home.growth(b, again))
+        // 25 deeds later it is a youngster: +4%
+        var t = b
+        for (i in 0 until 10) t = Rules.completeRitual(t, read, d0.plusDays(i.toLong()), Source.PHOTO, 0, id()).state
+        assertEquals("Подросток", Home.stage(t, Home.active(t)!!).name.ru)
+        assertEquals(4, Home.bonus(t)[Stat.INT])
+        // a pet bed makes it ×1.5
+        assertEquals(6, Home.bonus(t.copy(furniture = listOf("petbed")))[Stat.INT])
+    }
+
+    @Test fun homeUpgradesAndFurniture() {
+        var s = base()
+        val rich = Event("g", d0, 0, title = "клад", source = Source.AUTO, xp = emptyMap(), gold = 1000)
+        s = s.copy(events = s.events + rich)
+        assertEquals(2, Home.slots(s))
+        s = Home.place(s, "shelf", 0, id(), "Полка")!!
+        s = Home.place(s, "fireplace", 0, id(), "Камин")!!
+        assertNull(Home.place(s, "bed", 0, id(), "Кровать"))          // shelter holds 2
+        s = Home.upgrade(s, 0, id(), "Хижина")!!
+        assertEquals(4, Home.slots(s))
+        assertEquals(1000 - 200 - 400 - 300, Rules.gold(s))
+        assertEquals(5, Home.bonus(s)[Stat.INT])
+        assertEquals(10, Home.goldBonus(s))
+        // home purchases don't count as treating yourself (chapter 5)
+        assertTrue(!Rules.chapter5(s).first { it.code == "rewards3" }.done)
+        val back = Home.remove(s, "shelf", 0, d0, id(), "Убрать")
+        assertEquals(Rules.gold(s) + 100, Rules.gold(back))
+    }
+
+    @Test fun forgeMeltsThreeIntoOneBetter() {
+        val items = (1..4).map { Item("i$it", Slot.HEAD, Rarity.COMMON, Stat.STR, 0) }
+        var s = base().copy(items = items, equipped = mapOf(Slot.HEAD to "i4"))
+        assertNull(Home.forge(s, listOf("i1", "i2", "i4"), 5, "x"))      // a worn one can't be melted
+        val (n, it) = Home.forge(s, listOf("i1", "i2", "i3"), 5, "x")!!
+        assertEquals(Rarity.RARE, it.rarity)
+        assertEquals(2, n.items.size)
+    }
+
+    @Test fun weeklyChestForFiveActiveDays() {
+        var s = base()
+        val monday = Home.weekStart(d0)
+        for (i in 0 until 4) s = Rules.completeRitual(s, read, monday.plusDays(i.toLong()), Source.PHOTO, 0, id()).state
+        assertNull(Home.claimWeek(s, monday.plusDays(4)))
+        s = Rules.completeRitual(s, read, monday.plusDays(4), Source.PHOTO, 0, id()).state
+        val c = Home.claimWeek(s, monday.plusDays(6))!!
+        assertEquals(s.chests + 1, c.chests)
+        assertNull(Home.claimWeek(c, monday.plusDays(6)))
+    }
+
+    @Test fun bossesLeaveEggs() {
+        var s = base()
+        s = Rules.addBoss(s, Boss("b", "Лень", "👹", null, 50, 0))
+        for (i in 0 until 5) s = Rules.completeRitual(s, read, d0.plusDays(i.toLong()), Source.PHOTO, 0, id()).state
+        val d = Rules.defeatBoss(s, s.bosses[0], 1, d0, id(), "Победа")
+        assertNull(d.refused)
+        assertEquals(s.eggs + 1, d.state.eggs)
+    }
+
     @Test fun levelUpIsReported() {
         val d = Rules.focus(base(), Stat.CRA, 60, d0, 0, id(), "Фокус")
         assertEquals(1, d.levelBefore)

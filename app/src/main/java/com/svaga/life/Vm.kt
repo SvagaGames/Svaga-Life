@@ -476,7 +476,63 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var lastLoot by mutableStateOf<Item?>(null)
 
     fun openChest() {
-        val r = Rules.openChest(state, (Math.random() * 10_000).toInt(), newId()) ?: return
+        val eggs = state.eggs
+        val r = Rules.openChest(state, (Math.random() * 10_000_000).toInt(), newId()) ?: return
+        commit(r.first)
+        lastLoot = r.second
+        if (r.first.eggs > eggs) toast = tr("🥚 В сундуке было ещё и яйцо! Загляни в Дом.", "🥚 There was an egg in the chest too! Check your Home.")
+    }
+
+    // ---------------- home, pets, forge ----------------
+
+    var newPet by mutableStateOf<com.svaga.life.core.Pet?>(null)
+
+    private fun spend(next: GameState?, ok: String) {
+        if (next == null) {
+            toast = tr("Не хватает золота", "Not enough gold")
+            return
+        }
+        commit(next)
+        toast = ok
+    }
+
+    fun upgradeHome() {
+        val n = com.svaga.life.core.Home.LEVELS.getOrNull(state.homeLevel + 1) ?: return
+        spend(com.svaga.life.core.Home.upgrade(state, System.currentTimeMillis(), newId(), tr("Дом: ", "Home: ") + n.name.get(RU)),
+            tr("${n.emoji} Новоселье! Теперь у тебя ${n.name.ru.lowercase()}.", "${n.emoji} Housewarming! You now have a ${n.name.en.lowercase()}."))
+    }
+
+    fun placeFurniture(code: String) {
+        val f = com.svaga.life.core.Home.furniture(code) ?: return
+        spend(com.svaga.life.core.Home.place(state, code, System.currentTimeMillis(), newId(), tr("Мебель: ", "Furniture: ") + f.name.get(RU)),
+            "${f.emoji} " + tr("Теперь в доме: ", "Now at home: ") + f.name.get(RU))
+    }
+
+    fun removeFurniture(code: String) {
+        val f = com.svaga.life.core.Home.furniture(code) ?: return
+        commit(com.svaga.life.core.Home.remove(state, code, System.currentTimeMillis(), today, newId(), tr("Убрано: ", "Taken out: ") + f.name.get(RU)))
+    }
+
+    fun buyEgg() = spend(com.svaga.life.core.Home.buyEgg(state, System.currentTimeMillis(), newId(), tr("Яйцо питомца", "Pet egg")), tr("🥚 Яйцо твоё!", "🥚 The egg is yours!"))
+
+    fun hatchEgg(name: String) {
+        val r = com.svaga.life.core.Home.hatch(state, (Math.random() * 1_000_000).toInt(), newId(), System.currentTimeMillis(), name) ?: return
+        commit(r.first)
+        newPet = r.second
+    }
+
+    fun setActivePet(id: String) = commit(com.svaga.life.core.Home.setActive(state, id))
+
+    fun claimWeek() {
+        val n = com.svaga.life.core.Home.claimWeek(state, today) ?: return
+        commit(n)
+        toast = tr("🎁 Сундук недели! Открой его в снаряжении героя.", "🎁 Weekly chest! Open it in the hero's gear.")
+    }
+
+    /** Melts the first three unworn items of [rarity] into one of the next rarity. */
+    fun forge(rarity: com.svaga.life.core.Rarity) {
+        val ids = state.items.filter { it.rarity == rarity && state.equipped[it.slot] != it.id }.take(3).map { it.id }
+        val r = com.svaga.life.core.Home.forge(state, ids, (Math.random() * 1_000_000).toInt(), newId()) ?: return
         commit(r.first)
         lastLoot = r.second
     }
