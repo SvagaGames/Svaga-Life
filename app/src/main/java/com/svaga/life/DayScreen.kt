@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -171,6 +172,9 @@ fun DayScreen(vm: Vm, onFocus: () -> Unit) {
         // ---------- holding on ----------
         VowsSection(vm)
 
+        // ---------- random event of the day ----------
+        DayEventCard(vm)
+
         // ---------- winter event ----------
         vm.winterQuest()?.let { wq -> WinterCard(vm, wq, onPhoto = { photoFor = wq; camera.launch(null) }) }
 
@@ -278,7 +282,13 @@ fun AddRitualDialog(vm: Vm, onClose: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             if (!custom) {
                 val have = vm.state.rituals.filter { !it.archived }.map { it.title }.toSet()
-                Content.TEMPLATES.filter { it.title.get(RU) !in have }.forEach { t ->
+                var only by remember { mutableStateOf<Stat?>(null) }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip(tr("Все", "All"), only == null, { only = null })
+                    Stat.entries.forEach { st -> Chip(look(st).emoji + " " + look(st).name, only == st, { only = st }, look(st).color) }
+                }
+                Spacer(Modifier.height(10.dp))
+                Content.TEMPLATES.filter { it.title.get(RU) !in have && (only == null || only in it.stats) }.forEach { t ->
                     TemplateRow(t, false) { vm.addTemplate(t); onClose() }
                     Spacer(Modifier.height(6.dp))
                 }

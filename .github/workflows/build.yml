@@ -33,16 +33,13 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > "$DIR/svaga.jks"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$DIR/svaga.jks" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > "$DIR/keystore.properties"
           echo "SVAGA_KEYS=$DIR" >> "$GITHUB_ENV"
-      # GitHub / RuStore / GetApps / AppGallery get APKs, Google Play gets an App Bundle; one key for all
-      - run: gradle :app:assembleGithubRelease :app:assembleRustoreRelease :app:assembleGetappsRelease :app:assembleAppgalleryRelease :app:bundlePlayRelease --no-daemon --console=plain
+      # GitHub and RuStore get APKs; one key for both
+      - run: gradle :app:assembleGithubRelease :app:assembleRustoreRelease --no-daemon --console=plain
       - name: Collect files
         run: |
           mkdir -p out
           cp app/build/outputs/apk/github/release/*.apk out/SvagaLife.apk
           cp app/build/outputs/apk/rustore/release/*.apk out/SvagaLife-rustore.apk
-          cp app/build/outputs/apk/getapps/release/*.apk out/SvagaLife-getapps.apk
-          cp app/build/outputs/apk/appgallery/release/*.apk out/SvagaLife-appgallery.apk
-          cp app/build/outputs/bundle/playRelease/*.aab out/SvagaLife-play.aab
           ls -la out
       - uses: actions/upload-artifact@v4
         with:

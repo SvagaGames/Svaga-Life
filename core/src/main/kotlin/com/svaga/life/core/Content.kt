@@ -54,6 +54,9 @@ object Content {
         Quest("deepwork", CRA, 50, "🛠️", Text2("Час работы над своим проектом", "An hour on your own project")),
     )
 
+    /** The first templates are the short list shown when a hero is created; the rest are in "New ritual". */
+    const val STARTER_TEMPLATES = 23
+
     val TEMPLATES = listOf(
         Template("steps", "👣", listOf(AGI), 30, Text2("10 000 шагов", "10,000 steps"), Check.STEPS, 10_000),
         Template("steps6", "🚶", listOf(AGI), 20, Text2("6 000 шагов", "6,000 steps"), Check.STEPS, 6_000),
@@ -78,6 +81,51 @@ object Content {
         Template("music", "🎸", listOf(CRA, CHA), 20, Text2("Музыка", "Music")),
         Template("tidy", "🧹", listOf(CRA), 15, Text2("Уборка 15 минут", "Tidy up 15 minutes")),
         Template("cook", "🍳", listOf(CRA), 15, Text2("Готовка", "Cooking")),
+        // Strength
+        Template("squats", "🦵", listOf(STR), 20, Text2("30 приседаний", "30 squats")),
+        Template("plank", "🧱", listOf(STR), 15, Text2("Планка 1 минута", "1-minute plank")),
+        Template("pullups", "🧗", listOf(STR), 25, Text2("Подтягивания", "Pull-ups")),
+        Template("stairs", "🪜", listOf(STR, AGI), 15, Text2("Лестница вместо лифта", "Stairs, not the lift")),
+        Template("gym", "🏋️‍♀️", listOf(STR), 40, Text2("Зал", "Gym")),
+        Template("swim", "🏊", listOf(STR, AGI), 35, Text2("Плавание", "Swimming")),
+        // Agility
+        Template("walk", "🌳", listOf(AGI, SPI), 20, Text2("Прогулка 30 минут", "30-minute walk")),
+        Template("bike", "🚲", listOf(AGI), 30, Text2("Велосипед", "Cycling")),
+        Template("yoga", "🧘‍♀️", listOf(AGI, SPI), 25, Text2("Йога", "Yoga")),
+        Template("dance", "💃", listOf(AGI, CHA), 20, Text2("Танцы", "Dancing")),
+        Template("morning_ex", "🌄", listOf(AGI, STR), 15, Text2("Зарядка", "Morning exercises")),
+        Template("ski", "⛷️", listOf(AGI), 35, Text2("Лыжи или коньки", "Skiing or skating")),
+        // Mind
+        Template("course", "💻", listOf(INT), 30, Text2("Онлайн-курс", "Online course")),
+        Template("podcast", "🎧", listOf(INT), 15, Text2("Полезный подкаст", "Useful podcast")),
+        Template("chess", "♟️", listOf(INT), 20, Text2("Шахматы или задачи", "Chess or puzzles")),
+        Template("words10", "🗂️", listOf(INT), 15, Text2("10 новых слов", "10 new words")),
+        Template("news_free", "📰", listOf(INT, SPI), 15, Text2("Без ленты новостей", "No news feed")),
+        Template("plan_day", "🗒️", listOf(INT, CRA), 10, Text2("План на день", "Plan the day")),
+        // Spirit
+        Template("no_sugar", "🍬", listOf(SPI), 20, Text2("Без сладкого", "No sweets")),
+        Template("veggies", "🥗", listOf(SPI, STR), 15, Text2("Овощи и фрукты", "Fruit and veg")),
+        Template("gratitude", "🙏", listOf(SPI, CHA), 10, Text2("3 благодарности", "3 things I'm grateful for")),
+        Template("screen_off", "📵", listOf(SPI), 20, Text2("Час без экрана перед сном", "An hour screen-free before bed")),
+        Template("breathe", "🌬️", listOf(SPI), 10, Text2("Дыхание 5 минут", "Breathing 5 minutes")),
+        Template("early_rise", "🐦", listOf(SPI, CRA), 20, Text2("Ранний подъём", "Early rise")),
+        Template("cold_shower", "🚿", listOf(SPI, STR), 15, Text2("Контрастный душ", "Contrast shower")),
+        // Charm
+        Template("compliment", "🌷", listOf(CHA), 10, Text2("Комплимент", "A compliment")),
+        Template("meet_friend", "☕", listOf(CHA), 30, Text2("Встреча с другом", "Meet a friend")),
+        Template("family_time", "🏡", listOf(CHA, SPI), 25, Text2("Время с семьёй", "Family time")),
+        Template("volunteer", "🤲", listOf(CHA, SPI), 35, Text2("Волонтёрство", "Volunteering")),
+        Template("pet_care", "🐕", listOf(CHA, AGI), 15, Text2("Прогулка с питомцем", "Walk the pet")),
+        Template("letter", "✉️", listOf(CHA, CRA), 15, Text2("Письмо или открытка", "A letter or postcard")),
+        // Mastery
+        Template("write", "✍️", listOf(CRA, INT), 25, Text2("Письмо 500 слов", "Write 500 words")),
+        Template("code", "⌨️", listOf(CRA, INT), 30, Text2("Программирование", "Coding")),
+        Template("photo", "📷", listOf(CRA), 15, Text2("Фото дня", "Photo of the day")),
+        Template("craft", "🧶", listOf(CRA), 25, Text2("Рукоделие", "Handicraft")),
+        Template("garden", "🪴", listOf(CRA, SPI), 15, Text2("Растения и сад", "Plants and garden")),
+        Template("budget", "💰", listOf(CRA, INT), 10, Text2("Учёт расходов", "Track spending")),
+        Template("inbox0", "📥", listOf(CRA), 15, Text2("Разобрать дела и почту", "Clear tasks and mail")),
+        Template("instrument", "🎹", listOf(CRA, INT), 25, Text2("Инструмент 20 минут", "Instrument 20 minutes")),
     )
 
     val TITLES = listOf(
@@ -99,6 +147,10 @@ object Content {
         Title("walker", "👣", Text2("Ходок", "Walker"), Text2("100 000 шагов в ритуалах", "100,000 steps in rituals")),
         Title("balanced", "☯️", Text2("Гармония", "Harmony"), Text2("Все 6 характеристик на 5 уровне", "All 6 stats at level 5")),
         Title("hero10", "🛡️", Text2("Герой", "Hero"), Text2("10 уровень героя", "Hero level 10")),
+        Title("skilled", "🌳", Text2("Мастер навыков", "Skill master"), Text2("Изучи 10 рангов в дереве навыков", "Learn 10 ranks in the skill tree")),
+        Title("eventful", "🎲", Text2("Любимец удачи", "Fortune's favourite"), Text2("Забери награды 30 случайных событий", "Take the rewards of 30 random events")),
+        Title("pathfinder", "🧭", Text2("Следопыт", "Pathfinder"), Text2("Найди 10 мест в путешествиях", "Find 10 places while travelling")),
+        Title("explorer", "🗺️", Text2("Исследователь шести земель", "Explorer of the Six Lands"), Text2("Найди все 30 мест", "Find all 30 places")),
     )
 
     /** What Svaga the fox says on the Day screen; picked by date and by how the day goes. */

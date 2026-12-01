@@ -97,6 +97,8 @@ class Store(ctx: Context) {
                 JSONObject().put("id", v.id).put("title", v.title).put("emoji", v.emoji).put("start", v.startedDay.toString())
                     .put("best", v.bestDays).put("slips", v.slips).put("archived", v.archived)
             }))
+            put("skills", JSONObject().apply { s.skills.forEach { (k, v) -> put(k, v) } })
+            s.travel?.let { t -> put("travel", JSONObject().put("land", t.land).put("at", t.startedAt).put("need", t.need)) }
         }
 
         fun decode(o: JSONObject): GameState {
@@ -155,6 +157,8 @@ class Store(ctx: Context) {
                     Vow(v.getString("id"), v.optString("title"), v.optString("emoji", "🛡️"), LocalDate.parse(v.getString("start")),
                         v.optInt("best"), v.optInt("slips"), v.optBoolean("archived"))
                 },
+                skills = (o.optJSONObject("skills") ?: JSONObject()).let { k -> k.keys().asSequence().associateWith { k.getInt(it) } },
+                travel = o.optJSONObject("travel")?.let { Expedition(it.optInt("land"), it.optLong("at"), it.optInt("need", 5)) },
             ).let { st ->
                 // saves from 0.1 have no chest counter: start it at the current level, so old levels don't pour out chests
                 st.copy(chestLevel = if (o.has("chestLevel")) o.getInt("chestLevel") else Rules.heroLevel(st).level)

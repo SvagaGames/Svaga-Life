@@ -83,17 +83,19 @@ fun App(vm: Vm = viewModel()) {
             var chronicle by rememberSaveable { mutableStateOf(false) }
             var yearOpen by rememberSaveable { mutableStateOf(false) }
             var book by rememberSaveable { mutableStateOf(false) }
+            var skills by rememberSaveable { mutableStateOf(false) }
             when {
                 focus -> FocusScreen(vm) { focus = false }
                 settings -> SettingsScreen(vm) { settings = false }
                 chronicle -> ChronicleScreen(vm) { chronicle = false }
                 yearOpen -> YearScreen(vm) { yearOpen = false }
                 book -> StoryBookScreen(vm) { book = false }
+                skills -> SkillsScreen(vm) { skills = false }
                 else -> Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f)) {
                         when (tab) {
                             Tab.DAY -> DayScreen(vm, onFocus = { focus = true })
-                            Tab.HERO -> HeroScreen(vm, onSettings = { settings = true }, onChronicle = { chronicle = true }, onYear = { yearOpen = true })
+                            Tab.HERO -> HeroScreen(vm, onSettings = { settings = true }, onChronicle = { chronicle = true }, onYear = { yearOpen = true }, onSkills = { skills = true })
                             Tab.BOSSES -> BossesScreen(vm)
                             Tab.MAP -> MapScreen(vm, onBook = { book = true })
                             Tab.HOME -> HomeScreen(vm)
@@ -104,8 +106,9 @@ fun App(vm: Vm = viewModel()) {
                     BottomBar(tab) { tab = it }
                 }
             }
-            if (focus || settings || chronicle || yearOpen || book) BackHandler { focus = false; settings = false; chronicle = false; yearOpen = false; book = false }
+            if (focus || settings || chronicle || yearOpen || book || skills) BackHandler { focus = false; settings = false; chronicle = false; yearOpen = false; book = false; skills = false }
         }
+        FriendDialog(vm)
         vm.levelUp?.let { LevelUpDialog(vm, it) }
         if (vm.perfectDay && vm.levelUp == null) PerfectDayDialog(vm)
         val sc = vm.scene

@@ -135,6 +135,7 @@ object Home {
     fun bonus(s: GameState): Map<Stat, Int> {
         val out = Rules.gearBonus(s).toMutableMap()
         fun add(st: Stat, v: Int) { out[st] = (out[st] ?: 0) + v }
+        Skills.xpBonus(s).forEach { (st, v) -> add(st, v) }
         active(s)?.let { p ->
             val b = stage(s, p).bonus
             add(kind(p.kind).stat, if ("petbed" in s.furniture) b * 3 / 2 else b)

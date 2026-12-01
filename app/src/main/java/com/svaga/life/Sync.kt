@@ -3,6 +3,7 @@ package com.svaga.life
 import android.content.Context
 import com.svaga.life.core.GameState
 import com.svaga.life.core.Rules
+import com.svaga.life.core.Stat
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -18,7 +19,12 @@ data class Party(
 
 class ApiError(val status: Int, val code: String, val body: JSONObject?) : Exception(code)
 
-data class Friend(val id: String, val displayName: String, val heroName: String, val level: Int, val heroClass: String?, val race: String?, val streak: Int)
+data class Friend(
+    val id: String, val displayName: String, val heroName: String, val level: Int, val heroClass: String?, val race: String?, val streak: Int,
+    val color: Int = 0, val title: String? = null, val stats: Map<Stat, Int> = emptyMap(), val petEmoji: String? = null, val petName: String? = null,
+    val titles: List<String> = emptyList(), val bosses: Int = 0, val chapters: Int = 0, val places: Int = 0, val ranks: Int = 0, val deeds: Int = 0,
+    val home: Int = 0,
+)
 
 /**
  * Svaga ID login and the hero's cloud copy. The phone stays the main copy: the game works offline,
@@ -98,6 +104,15 @@ class Sync(ctx: Context) {
             .put("level", Rules.heroLevel(s).level).put("xp", Rules.heroXp(s)).put("title", titles.lastOrNull())
             .put("bosses", s.bosses.count { it.defeatedAt != null })
             .put("streak", s.rituals.filter { !it.archived }.maxOfOrNull { Rules.streakInfo(s, it, java.time.LocalDate.now()).streak } ?: 0)
+            .put("color", h?.color ?: 0)
+            .put("stats", JSONObject().apply { Rules.statLevels(s).forEach { (k, v) -> put(k.code, v.level) } })
+            .put("pet", com.svaga.life.core.Home.active(s)?.let { p -> JSONObject().put("emoji", com.svaga.life.core.Home.kind(p.kind).emoji).put("name", p.name) })
+            .put("titles", org.json.JSONArray(titles))
+            .put("chapters", (1..Rules.CHAPTERS).count { "chapter$it" in s.granted })
+            .put("places", com.svaga.life.core.Travel.foundTotal(s))
+            .put("ranks", com.svaga.life.core.Skills.totalRanks(s))
+            .put("deeds", com.svaga.life.core.Home.deeds(s))
+            .put("home", s.homeLevel)
     }
 
     private fun push(s: GameState, base: Int, force: Boolean = false): Int {
@@ -154,15 +169,27 @@ class Sync(ctx: Context) {
         rev = 0
     }
 
+    private fun friend(f: JSONObject): Friend {
+        fun s(k: String) = f.optString(k).takeIf { it.isNotBlank() && it != "null" }
+        val st = f.optJSONObject("stats") ?: JSONObject()
+        val pet = f.optJSONObject("pet")
+        val t = f.optJSONArray("titles")
+        return Friend(
+            f.getString("id"), s("displayName") ?: "?", s("name") ?: s("displayName") ?: "?", f.optInt("level", 1),
+            s("heroClass"), s("race"), f.optInt("streak"), f.optInt("color"), s("title"),
+            st.keys().asSequence().mapNotNull { k -> Stat.of(k)?.let { it to st.optInt(k, 1) } }.toMap(),
+            pet?.optString("emoji")?.takeIf { it.isNotBlank() }, pet?.optString("name")?.takeIf { it.isNotBlank() && it != "null" },
+            if (t == null) emptyList() else (0 until t.length()).map { t.getString(it) },
+            f.optInt("bosses"), f.optInt("chapters"), f.optInt("places"), f.optInt("ranks"), f.optInt("deeds"), f.optInt("home"),
+        )
+    }
+
     fun friends(): List<Friend> {
         val a = call("GET", "/v1/life/friends").optJSONArray("friends") ?: return emptyList()
-        return (0 until a.length()).map { i ->
-            val f = a.getJSONObject(i)
-            fun s(k: String) = f.optString(k).takeIf { it.isNotBlank() && it != "null" }
-            Friend(f.getString("id"), s("displayName") ?: "?", s("name") ?: s("displayName") ?: "?", f.optInt("level", 1),
-                s("heroClass"), s("race"), f.optInt("streak"))
-        }
+        return (0 until a.length()).map { friend(a.getJSONObject(it)) }
     }
+
+    fun friendCard(id: String): Friend = friend(call("GET", "/v1/life/friends/$id"))
 
     // ------------------------------------------------------------ party boss
 

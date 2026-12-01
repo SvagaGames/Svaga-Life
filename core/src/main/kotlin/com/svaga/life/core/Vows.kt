@@ -54,7 +54,7 @@ object Vows {
         if (checkedOn(s, v, day)) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
         val xp = Rules.spread(DAILY_XP, listOf(Stat.SPI), Source.MANUAL, 1.0, s.hero.heroClass, Home.bonus(s))
         val total = xp.values.sum()
-        return Rules.record(s, Event(id, day, now, questId = questId(v), title = v.emoji + " " + v.title, source = Source.MANUAL, xp = xp, gold = Rules.goldFor(s, total)))
+        return Rules.record(s, Event(id, day, now, questId = questId(v), title = v.emoji + " " + v.title, source = Source.MANUAL, xp = xp, gold = Rules.goldFor(s, total, listOf(Stat.SPI))))
     }
 
     /** Milestones reached and not yet paid: (days, gold). */

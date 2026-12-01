@@ -129,7 +129,7 @@ object Rules {
 
     /** Writes the event; every new hero level brings a chest. */
     /** Gold for a deed: a tenth of its experience, plus the fireplace. */
-    fun goldFor(s: GameState, xp: Int): Int = xp / 10 * (100 + Home.goldBonus(s)) / 100
+    fun goldFor(s: GameState, xp: Int, stats: List<Stat> = emptyList()): Int = xp / 10 * (100 + Home.goldBonus(s) + Skills.goldBonus(s, stats)) / 100
 
     internal fun record(s: GameState, e: Event): Done {
         val before = heroLevel(s).level
@@ -150,21 +150,21 @@ object Rules {
         if (doneOn(s, r.id, day)) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
         if (r.check != Check.MANUAL && source == Source.AUTO && amount < r.target) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
         val streakBefore = streak(s, r, day.minusDays(1))
-        val crit = isCrit(id)
+        val crit = isCrit(id, Skills.critBonus(s, r.stats))
         val raw = spread(r.xp * (if (crit) 2 else 1), r.stats, source, streakMultiplier(streakBefore + 1), s.hero.heroClass, Home.bonus(s))
         val xp = capManual(s, day, source, raw) ?: return Done(s, null, lvl, lvl, Refusal.DAILY_CAP)
         val total = xp.values.sum()
-        return record(s, Event(id, day, now, ritualId = r.id, title = r.title, source = source, xp = xp, gold = goldFor(s, total), amount = amount, crit = crit))
+        return record(s, Event(id, day, now, ritualId = r.id, title = r.title, source = source, xp = xp, gold = goldFor(s, total, r.stats), amount = amount, crit = crit))
     }
 
     fun completeQuest(s: GameState, q: Quest, day: LocalDate, source: Source, now: Long, id: String, title: String): Done {
         val lvl = heroLevel(s).level
         if (s.hero == null) return Done(s, null, lvl, lvl, Refusal.NO_HERO)
         if (questDoneOn(s, q.id, day)) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
-        val crit = isCrit(id)
+        val crit = isCrit(id, Skills.critBonus(s, listOf(q.stat)))
         val raw = spread(q.xp * (if (crit) 2 else 1), listOf(q.stat), source, 1.0, s.hero.heroClass, Home.bonus(s))
         val xp = capManual(s, day, source, raw) ?: return Done(s, null, lvl, lvl, Refusal.DAILY_CAP)
-        return record(s, Event(id, day, now, questId = q.id, title = title, source = source, xp = xp, gold = goldFor(s, xp.values.sum()), crit = crit))
+        return record(s, Event(id, day, now, questId = q.id, title = title, source = source, xp = xp, gold = goldFor(s, xp.values.sum(), listOf(q.stat)), crit = crit))
     }
 
     /** A focus session of [minutes]: Mastery and Mind, 2 experience a minute, at least 15 minutes, at most 120 counted. */
@@ -173,7 +173,7 @@ object Rules {
         if (s.hero == null) return Done(s, null, lvl, lvl, Refusal.NO_HERO)
         if (minutes < FOCUS_MIN_MINUTES) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
         val xp = spread(minutes.coerceAtMost(120) * 2, listOf(stat), Source.TIMER, 1.0, s.hero.heroClass, Home.bonus(s))
-        return record(s, Event(id, day, now, title = title, source = Source.TIMER, xp = xp, gold = goldFor(s, xp.values.sum()), amount = minutes))
+        return record(s, Event(id, day, now, title = title, source = Source.TIMER, xp = xp, gold = goldFor(s, xp.values.sum(), listOf(stat)), amount = minutes))
     }
 
     // ---------------- critical hits ----------------
@@ -181,10 +181,10 @@ object Rules {
     const val CRIT_PERCENT = 10
 
     /** One deed in ten is a critical hit (double experience). Decided by the event id, so it's the same on every phone. */
-    fun isCrit(id: String): Boolean {
+    fun isCrit(id: String, extraPercent: Int = 0): Boolean {
         var h = 1125899906842597L
         for (c in id) h = 31 * h + c.code
-        return Math.floorMod(h xor (h ushr 29), 100L) < CRIT_PERCENT
+        return Math.floorMod(h xor (h ushr 29), 100L) < CRIT_PERCENT + extraPercent
     }
 
     // ---------------- perfect day ----------------
@@ -422,6 +422,10 @@ object Rules {
                 "balanced" -> statLevels(s).values.all { it.level >= 5 }
                 "hero10" -> heroLevel(s).level >= 10
                 "unbending" -> "unbending" in s.granted
+                "skilled" -> Skills.totalRanks(s) >= 10
+                "eventful" -> Events.claimedCount(s) >= 30
+                "pathfinder" -> Travel.foundTotal(s) >= 10
+                "explorer" -> Travel.foundTotal(s) >= Travel.PLACES.size * Travel.PLACES_PER_LAND
                 "year_hero" -> s.events.filter { it.ritualId != null || it.questId != null }.groupBy { it.day.year }.values.any { ev -> ev.map { it.day }.distinct().size >= 200 }
                 else -> false
             }

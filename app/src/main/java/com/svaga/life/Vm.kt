@@ -554,6 +554,68 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     fun setActivePet(id: String) = commit(com.svaga.life.core.Home.setActive(state, id))
 
+    // ---------------- skill tree ----------------
+
+    fun learnSkill(id: String) {
+        val b = com.svaga.life.core.Skills.branch(id) ?: return
+        val next = com.svaga.life.core.Skills.learn(state, id)
+        if (next == null) { toast = tr("Не хватает очков навыков", "Not enough skill points"); return }
+        commit(next)
+        toast = b.emoji + " " + b.name.get(RU) + tr(": ранг ", ": rank ") + com.svaga.life.core.Skills.rank(next, id)
+    }
+
+    fun resetSkills(stat: Stat) = spend(
+        com.svaga.life.core.Skills.reset(state, stat, System.currentTimeMillis(), newId(), tr("Сброс навыков: ", "Skill reset: ") + look(stat).name),
+        tr("Очки навыков возвращены", "Skill points refunded"),
+    )
+
+    // ---------------- random events ----------------
+
+    fun dayEvent() = com.svaga.life.core.Events.of(state, today)
+
+    fun claimEvent() {
+        val e = dayEvent() ?: return
+        val d = com.svaga.life.core.Events.claim(state, today, System.currentTimeMillis(), newId(), e.emoji + " " + e.title.get(RU))
+        if (d.refused == Refusal.NOT_REACHED && e.cost > 0 && Rules.gold(state) < e.cost) { toast = tr("Не хватает золота", "Not enough gold"); return }
+        val extra = listOfNotNull(
+            if (e.chests > 0) "🎁×${e.chests}" else null,
+            if (e.eggs > 0) "🥚×${e.eggs}" else null,
+            if (e.gold > 0) "+${e.gold} 🪙" else null,
+            if (e.xp > 0) "+${e.xp} ${tr("опыта", "XP")}" else null,
+        ).joinToString(" · ")
+        apply(d, e.emoji + " " + e.title.get(RU) + ": " + extra)
+    }
+
+    // ---------------- travel ----------------
+
+    fun startTravel(land: Int) {
+        val next = com.svaga.life.core.Travel.start(state, land, System.currentTimeMillis()) ?: return
+        commit(next)
+        toast = tr("🧭 В путь!", "🧭 Off we go!")
+    }
+
+    fun cancelTravel() = commit(com.svaga.life.core.Travel.cancel(state))
+
+    fun arriveTravel() {
+        val t = state.travel ?: return
+        val n = com.svaga.life.core.Travel.found(state, t.land)
+        val place = com.svaga.life.core.Travel.PLACES[t.land][n]
+        val (d, p) = com.svaga.life.core.Travel.arrive(state, today, System.currentTimeMillis(), newId(), tr("Найдено место: ", "Place found: ") + place.name.get(RU))
+        if (p == null) { apply(d); return }
+        apply(d, place.emoji + " " + p.name.get(RU) + tr("! Сундук и золото твои.", "! A chest and gold are yours."))
+    }
+
+    // ---------------- friends ----------------
+
+    var friendCard by mutableStateOf<Friend?>(null)
+
+    fun openFriend(f: Friend) {
+        friendCard = f
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { sync.friendCard(f.id) } }.onSuccess { if (friendCard?.id == it.id) friendCard = it }
+        }
+    }
+
     fun claimWeek() {
         val n = com.svaga.life.core.Home.claimWeek(state, today) ?: return
         commit(n)

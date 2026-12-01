@@ -29,19 +29,16 @@ android {
         applicationId = "com.svaga.life"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.0"
+        versionCode = 12
+        versionName = "1.0.1"
     }
 
-    // one code base, a build per store: only "github" downloads its own updates (Google Play forbids it);
+    // one code base, a build per store: only "github" downloads its own updates (stores update apps themselves);
     // the others are updated by their store
     flavorDimensions += "store"
     productFlavors {
         create("github") { dimension = "store"; buildConfigField("String", "STORE", "\"github\"") }
-        create("play") { dimension = "store"; buildConfigField("String", "STORE", "\"play\"") }
         create("rustore") { dimension = "store"; buildConfigField("String", "STORE", "\"rustore\"") }
-        create("getapps") { dimension = "store"; buildConfigField("String", "STORE", "\"getapps\"") }
-        create("appgallery") { dimension = "store"; buildConfigField("String", "STORE", "\"appgallery\"") }
     }
 
     if (hasKey) {

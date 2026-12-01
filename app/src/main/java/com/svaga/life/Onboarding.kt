@@ -97,7 +97,7 @@ fun Onboarding(vm: Vm) {
             2 -> {
                 Dialogue(tr("Выбери 3–5 ритуалов на каждый день. Потом можно добавить свои.", "Pick 3–5 daily rituals. You can add your own later."))
                 Spacer(Modifier.height(14.dp))
-                Content.TEMPLATES.forEach { t ->
+                Content.TEMPLATES.take(Content.STARTER_TEMPLATES).forEach { t ->
                     TemplateRow(t, t.code in picked) {
                         picked = if (t.code in picked) picked - t.code else if (picked.size < 5) picked + t.code else picked
                     }

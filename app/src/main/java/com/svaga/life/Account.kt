@@ -9,6 +9,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -107,9 +110,9 @@ fun FriendsSection(vm: Vm) {
                 "Nobody yet. Add friends in Svaga Archive — those who play Life will show up here.",
             ))
             else -> vm.friends.forEach { f ->
-                Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), padding = 12.dp) {
+                Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).clickable { vm.openFriend(f) }, padding = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Sprite(f.race ?: "fox", 0, Modifier.size(40.dp))
+                        Sprite(f.race ?: "fox", f.color, Modifier.size(40.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Body(f.heroName, weight = FontWeight.SemiBold)

@@ -155,7 +155,14 @@ data class GameState(
     val furniture: List<String> = emptyList(),
     /** "Holding on": bad habits the player gave up, counted in days. */
     val vows: List<Vow> = emptyList(),
+    /** Skill tree: branch id -> rank (1..3). */
+    val skills: Map<String, Int> = emptyMap(),
+    /** The expedition under way after the story (free travel through the six lands). */
+    val travel: Expedition? = null,
 )
+
+/** A trip to one of the six lands: [need] deeds of the land's stat from [startedAt] on find the next place there. */
+data class Expedition(val land: Int, val startedAt: Long, val need: Int)
 
 /** A bad habit the player is giving up ("No sweets"). Days held run from [startedDay]; a slip starts them again. */
 data class Vow(

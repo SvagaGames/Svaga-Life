@@ -395,4 +395,71 @@ class RulesTest {
         assertEquals(6, y.months[11])
         assertEquals(0, Year.review(s, 2025).deeds)
     }
+
+    @Test
+    fun skillTreeSpendsPointsAndBoosts() {
+        var s = base()
+        assertEquals(0, Skills.points(s, Stat.INT))
+        assertTrue(Skills.learn(s, "int_learning") == null)
+        // pump Mind to level 4: three points
+        var day = d0
+        while ((Rules.statLevels(s)[Stat.INT]?.level ?: 1) < 4) {
+            s = Rules.focus(s, Stat.INT, 120, day, 0, id(), "f").state; day = day.plusDays(1)
+        }
+        assertEquals(3, Skills.points(s, Stat.INT))
+        s = Skills.learn(s, "int_learning")!!
+        assertEquals(2, Skills.points(s, Stat.INT))
+        s = Skills.learn(s, "int_learning")!!
+        assertEquals(0, Skills.points(s, Stat.INT))
+        assertEquals(2, Skills.rank(s, "int_learning"))
+        assertEquals(10, Skills.xpBonus(s)[Stat.INT])
+        assertEquals(10, Home.bonus(s)[Stat.INT])
+        assertTrue(Skills.learn(s, "int_logic") == null)
+        assertEquals(18, Skills.BRANCHES.size)
+        Stat.entries.forEach { assertEquals(3, Skills.of(it).size) }
+    }
+
+    @Test
+    fun randomEventsAreStableAndClaimable() {
+        val s0 = base()
+        assertTrue(Events.of(s0, d0) == null, "quiet first days")
+        var found = 0
+        var day = d0.plusDays(2)
+        repeat(200) {
+            val a = Events.of(s0, day); val b = Events.of(s0, day)
+            assertEquals(a, b)
+            if (a != null) found++
+            day = day.plusDays(1)
+        }
+        assertTrue(found in 100..170, "about two days in three: $found")
+        // find a day with an event that needs any deed or nothing, and claim it
+        var d = d0.plusDays(2)
+        while (Events.of(s0, d)?.let { it.cost > 0 || it.stat != null } != false) d = d.plusDays(1)
+        val ev = Events.of(s0, d)!!
+        var s = s0
+        repeat(ev.need) { i -> s = Rules.completeQuest(s, Content.QUESTS[i], d, Source.MANUAL, 0, id(), "q").state }
+        val gold = Rules.gold(s); val chests = s.chests
+        val done = Events.claim(s, d, 0, id(), "ev")
+        assertTrue(done.refused == null)
+        assertEquals(gold + ev.gold, Rules.gold(done.state))
+        assertTrue(done.state.chests >= chests + ev.chests)
+        assertEquals(Refusal.ALREADY_DONE, Events.claim(done.state, d, 0, id(), "ev").refused)
+    }
+
+    @Test
+    fun travelOpensAfterStoryAndFindsPlaces() {
+        var s = base()
+        assertTrue(Travel.start(s, 0, 0) == null)
+        s = s.copy(granted = s.granted + "chapter6")
+        s = Travel.start(s, 0, 1000)!!
+        assertEquals(5, s.travel!!.need)
+        assertEquals(Refusal.NOT_REACHED, Travel.arrive(s, d0, 1000, id(), "t").first.refused)
+        var day = d0
+        repeat(5) { s = Rules.completeQuest(s, Content.QUESTS[0], day, Source.MANUAL, 2000, id(), "q").state; day = day.plusDays(1) }
+        val (done, place) = Travel.arrive(s, day, 3000, id(), "t")
+        assertTrue(place != null && done.refused == null)
+        assertEquals(1, Travel.found(done.state, 0))
+        assertTrue(done.state.travel == null)
+        assertEquals(8, Travel.need(done.state, 0))
+    }
 }
