@@ -152,6 +152,27 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun inviteToParty(f: Friend) { val p = party ?: return; partyCall { sync.addMember(p.id, f.id) } }
     fun leaveParty() { val p = party ?: return; partyCall { sync.leaveParty(p.id); sync.party() } }
 
+    /** Games completed in Svaga Archive turn into the hero's deeds: +30 XP and 10 gold each, once per game. */
+    private suspend fun claimArchiveGames() {
+        if (state.hero == null) return
+        val games = runCatching { withContext(Dispatchers.IO) { sync.archiveGames() } }.getOrDefault(emptyList())
+        var s = state
+        val got = mutableListOf<String>()
+        for ((id, name) in games) {
+            val d = Rules.claimArchiveGame(s, id, today, System.currentTimeMillis(), newId(), tr("Пройдена игра: $name", "Game completed: $name"))
+            if (d.refused == null) {
+                s = d.state
+                got += name
+                if (d.leveledUp) levelUp = d.levelAfter
+            }
+        }
+        if (got.isEmpty()) return
+        commit(s)
+        val xp = Rules.GAME_XP_INT + Rules.GAME_XP_AGI + Rules.GAME_XP_CHA
+        toast = if (got.size == 1) tr("🎮 «${got[0]}» пройдена в Svaga Archive: +$xp опыта · +${Rules.GAME_GOLD} 🪙", "🎮 \"${got[0]}\" completed in Svaga Archive: +$xp XP · +${Rules.GAME_GOLD} 🪙")
+        else tr("🎮 Пройдено игр в Svaga Archive: ${got.size} · +${xp * got.size} опыта", "🎮 Games completed in Svaga Archive: ${got.size} · +${xp * got.size} XP")
+    }
+
     private fun claimPartyIfWon() {
         val p = party ?: return
         if (p.status != "defeated" || "party:${p.id}" in state.granted) return
@@ -188,6 +209,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 val local = state
                 val remote = withContext(Dispatchers.IO) { sync.syncNow(local) }
                 if (remote != null) adopt(remote)
+                claimArchiveGames()
                 if (loadFriends) {
                     friends = withContext(Dispatchers.IO) { sync.friends() }
                     party = withContext(Dispatchers.IO) { sync.party() }

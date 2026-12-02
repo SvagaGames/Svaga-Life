@@ -399,6 +399,27 @@ object Rules {
 
     fun claimChapter1(s: GameState, day: LocalDate, now: Long, id: String, title: String): Done = claimChapter(1, s, day, now, id, title)
 
+    // ---------------- games completed in Svaga Archive ----------------
+
+    /** Experience for one game completed in Svaga Archive: wits and agility, a little charisma. */
+    const val GAME_XP_INT = 15
+    const val GAME_XP_AGI = 10
+    const val GAME_XP_CHA = 5
+    const val GAME_GOLD = 10
+
+    /** A game completed in Svaga Archive becomes a deed of the hero, once per game. */
+    fun claimArchiveGame(s: GameState, gameId: Int, day: LocalDate, now: Long, id: String, title: String): Done {
+        val lvl = heroLevel(s).level
+        val code = "game:$gameId"
+        if (code in s.granted || s.hero == null) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
+        val e = Event(
+            id, day, now, title = title, source = Source.AUTO,
+            xp = mapOf(Stat.INT to GAME_XP_INT, Stat.AGI to GAME_XP_AGI, Stat.CHA to GAME_XP_CHA), gold = GAME_GOLD,
+        )
+        val d = record(s, e)
+        return d.copy(state = d.state.copy(granted = d.state.granted + code))
+    }
+
     // ---------------- titles ----------------
 
     /** Titles earned so far (codes, in the order they are listed in [Content.TITLES]). */

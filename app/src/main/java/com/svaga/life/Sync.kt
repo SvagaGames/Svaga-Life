@@ -164,6 +164,12 @@ class Sync(ctx: Context) {
         return resolve(local, o)
     }
 
+    /** Games completed in Svaga Archive (from 3 December 2026): id and name. */
+    fun archiveGames(): List<Pair<Int, String>> {
+        val a = call("GET", "/v1/life/archive-games").optJSONArray("items") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { it.optInt("id") to it.optString("name") }.filter { it.first > 0 }
+    }
+
     fun deleteCloud() {
         call("DELETE", "/v1/life/state")
         rev = 0
