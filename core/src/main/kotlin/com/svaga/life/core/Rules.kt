@@ -212,6 +212,30 @@ object Rules {
         return Done(next, e, lvl, lvl)
     }
 
+    // ---------------- seasons (the same calendar as Svaga Archive) ----------------
+
+    /** A season: winter Dec–Feb, spring Mar–May, summer Jun–Aug, autumn Sep–Nov; [end] is the first day after it. */
+    data class Season(val key: String, val code: String, val year: Int, val start: LocalDate, val end: LocalDate)
+
+    fun seasonOf(day: LocalDate): Season {
+        val m = day.monthValue
+        val (code, sm, y) = when (m) {
+            12 -> Triple("winter", 12, day.year)
+            1, 2 -> Triple("winter", 12, day.year - 1)
+            in 3..5 -> Triple("spring", 3, day.year)
+            in 6..8 -> Triple("summer", 6, day.year)
+            else -> Triple("autumn", 9, day.year)
+        }
+        val start = LocalDate.of(y, sm, 1)
+        return Season("$y-$code", code, y, start, start.plusMonths(3))
+    }
+
+    /** Experience earned this season: what the season leaderboard among friends compares. */
+    fun seasonXp(s: GameState, today: LocalDate): Int {
+        val season = seasonOf(today)
+        return s.events.filter { !it.day.isBefore(season.start) && it.day.isBefore(season.end) }.sumOf { it.totalXp }
+    }
+
     // ---------------- seasonal festivals ----------------
 
     const val SNOWFLAKES_GOAL = 15

@@ -190,6 +190,21 @@ class RulesTest {
         assertEquals(0, Rules.snowflakes(s, LocalDate.of(2027, 2, 1)))
     }
 
+    @Test fun seasonsFollowTheArchiveCalendar() {
+        assertEquals("2026-winter", Rules.seasonOf(LocalDate.of(2026, 12, 4)).key)
+        assertEquals("2026-winter", Rules.seasonOf(LocalDate.of(2027, 2, 28)).key)
+        assertEquals("2027-spring", Rules.seasonOf(LocalDate.of(2027, 3, 1)).key)
+        assertEquals("2027-autumn", Rules.seasonOf(LocalDate.of(2027, 11, 30)).key)
+        assertEquals(LocalDate.of(2027, 3, 1), Rules.seasonOf(LocalDate.of(2027, 1, 15)).end)
+        var s = base().copy(rituals = listOf(read))
+        s = Rules.completeRitual(s, read, LocalDate.of(2026, 11, 30), Source.PHOTO, 0, id()).state
+        val before = Rules.seasonXp(s, LocalDate.of(2026, 12, 2))
+        assertEquals(0, before)
+        s = Rules.completeRitual(s, read, LocalDate.of(2026, 12, 2), Source.PHOTO, 0, id()).state
+        assertTrue(Rules.seasonXp(s, LocalDate.of(2026, 12, 2)) > 0)
+        assertEquals(0, Rules.seasonXp(s, LocalDate.of(2027, 3, 1)))
+    }
+
     @Test fun festivalsSwitchByTheDate() {
         assertEquals("spring", Rules.festivalOn(LocalDate.of(2027, 3, 20))?.code)
         assertEquals("spring", Rules.festivalOn(LocalDate.of(2027, 4, 10))?.code)

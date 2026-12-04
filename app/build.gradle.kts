@@ -29,7 +29,7 @@ android {
         applicationId = "com.svaga.life"
         minSdk = 26
         targetSdk = 36
-        versionCode = 15
+        versionCode = 16
         versionName = "1.0.1"
     }
 

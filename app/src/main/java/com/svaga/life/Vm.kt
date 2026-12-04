@@ -130,6 +130,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
         private set
     var friends by mutableStateOf<List<Friend>>(emptyList())
         private set
+    /** This season's leaderboard among friends (with me in it). */
+    var seasonBoard by mutableStateOf<List<Sync.SeasonRow>>(emptyList())
+        private set
     private var pushJob: Job? = null
     var party by mutableStateOf<Party?>(null)
         private set
@@ -223,6 +226,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 claimArchiveGames()
                 if (loadFriends) {
                     friends = withContext(Dispatchers.IO) { sync.friends() }
+                    seasonBoard = runCatching { withContext(Dispatchers.IO) { sync.seasonBoard() } }.getOrDefault(seasonBoard)
                     party = withContext(Dispatchers.IO) { sync.party() }
                     claimPartyIfWon()
                 }
@@ -373,6 +377,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         sync.signOut()
         signedIn = false
         friends = emptyList()
+        seasonBoard = emptyList()
         party = null
         identities = null
     }

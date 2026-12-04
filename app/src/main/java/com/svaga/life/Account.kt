@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -182,11 +183,51 @@ fun SvagaIdCard(vm: Vm) {
     }
 }
 
+/** "Зима 2026/27": the season's name for the leaderboard. */
+private fun seasonName(s: com.svaga.life.core.Rules.Season): String = when (s.code) {
+    "winter" -> tr("Зима ${s.year}/${(s.year + 1) % 100}", "Winter ${s.year}/${(s.year + 1) % 100}")
+    "spring" -> tr("Весна ${s.year}", "Spring ${s.year}")
+    "summer" -> tr("Лето ${s.year}", "Summer ${s.year}")
+    else -> tr("Осень ${s.year}", "Autumn ${s.year}")
+}
+
+/** The season leaderboard: me and friends by experience earned since the season began. */
+@Composable
+private fun SeasonBoard(vm: Vm) {
+    val rows = vm.seasonBoard
+    if (rows.size < 2) return // alone it is no race yet
+    val season = com.svaga.life.core.Rules.seasonOf(vm.today)
+    val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(vm.today, season.end)
+    Card(Modifier.fillMaxWidth().padding(bottom = 12.dp), border = Gold.copy(alpha = 0.5f), padding = 14.dp) {
+        Body(tr("🏆 Сезон «${seasonName(season)}»", "🏆 Season “${seasonName(season)}”"), weight = FontWeight.SemiBold)
+        Small(tr("Опыт за сезон среди друзей · до конца $daysLeft дн.", "Season XP among friends · $daysLeft days left"))
+        Spacer(Modifier.height(8.dp))
+        rows.take(10).forEachIndexed { i, r ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when (i) { 0 -> "🥇"; 1 -> "🥈"; 2 -> "🥉"; else -> "${i + 1}" },
+                    fontSize = 15.sp, modifier = Modifier.width(30.dp), color = Muted,
+                )
+                Sprite(r.race ?: "fox", r.color, Modifier.size(28.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Body(r.heroName + if (r.me) tr(" (ты)", " (you)") else "", weight = if (r.me) FontWeight.Bold else FontWeight.Normal, color = if (r.me) Cyan else Ink)
+                    Small(r.displayName + tr(" · ур. ${r.level}", " · lv ${r.level}"))
+                }
+                Text("${r.xp}", color = Gold, fontSize = 11.sp, fontFamily = Pixel)
+            }
+        }
+        val mine = rows.indexOfFirst { it.me }
+        if (mine >= 10) Small(tr("Твоё место: ${mine + 1} из ${rows.size}", "Your place: ${mine + 1} of ${rows.size}"), color = Cyan)
+    }
+}
+
 /** Hero screen: friends from Svaga ID who also play Life, by level. */
 @Composable
 fun FriendsSection(vm: Vm) {
     Section(tr("Друзья", "Friends"))
     Column(Modifier.padding(horizontal = 20.dp)) {
+        if (vm.signedIn) SeasonBoard(vm)
         when {
             !vm.signedIn -> Small(tr(
                 "Войди в Svaga ID в настройках — здесь появятся друзья и их герои.",

@@ -176,6 +176,20 @@ class Sync(ctx: Context) {
             .put("ranks", com.svaga.life.core.Skills.totalRanks(s))
             .put("deeds", com.svaga.life.core.Home.deeds(s))
             .put("home", s.homeLevel)
+            .put("season", Rules.seasonOf(java.time.LocalDate.now()).key)
+            .put("seasonXp", Rules.seasonXp(s, java.time.LocalDate.now()))
+    }
+
+    data class SeasonRow(val id: String, val displayName: String, val heroName: String, val race: String?, val color: Int, val level: Int, val xp: Int, val me: Boolean)
+
+    /** The season leaderboard: me and my friends who play Life, by experience earned this season. */
+    fun seasonBoard(): List<SeasonRow> {
+        val a = call("GET", "/v1/life/season").optJSONArray("items") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { f ->
+            fun str(k: String) = f.optString(k).takeIf { it.isNotBlank() && it != "null" }
+            SeasonRow(f.getString("id"), str("displayName") ?: "?", str("name") ?: str("displayName") ?: "?", str("race"), f.optInt("color"),
+                f.optInt("level", 1), f.optInt("seasonXp"), f.optBoolean("me"))
+        }
     }
 
     private fun push(s: GameState, base: Int, force: Boolean = false): Int {
