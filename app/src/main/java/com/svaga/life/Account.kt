@@ -20,14 +20,62 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
-/** Email + password form for Svaga ID (the same account as in Svaga Archive). */
+fun providerTitle(p: String) = when (p) {
+    "google" -> "Google"
+    "vk" -> "VK ID"
+    "yandex" -> tr("Яндекс ID", "Yandex ID")
+    "telegram" -> "Telegram"
+    else -> p
+}
+
+/** Svaga ID sign-in (the same account as in Svaga Archive): Google, VK, Telegram, or email — sign in or create one. */
 @Composable
 fun SignInForm(vm: Vm, onDone: () -> Unit = {}) {
     var email by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
+    var nick by remember { mutableStateOf("") }
+    var register by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { vm.loadProviders() }
+    // a sign-in through Google / VK / Telegram finished
+    LaunchedEffect(vm.signedIn) { if (vm.signedIn) onDone() }
+
+    val prov = vm.providers
+    val waiting = vm.waitingFor
+    if (waiting != null) {
+        Card(Modifier.fillMaxWidth(), padding = 14.dp) {
+            Small(tr(
+                "Заверши вход через ${providerTitle(waiting)} в открывшемся окне и вернись сюда — Life подхватит героя сам.",
+                "Finish signing in with ${providerTitle(waiting)} in the window that opened and come back — Life picks your hero up by itself.",
+            ))
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PixelButton(tr("ОТКРЫТЬ СНОВА", "OPEN AGAIN"), { vm.signInWith(waiting) }, Modifier.weight(1f), filled = false)
+                PixelButton(tr("ОТМЕНА", "CANCEL"), { vm.cancelSignInWith() }, Modifier.weight(1f), color = Muted, filled = false)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    } else if (prov != null) {
+        prov.first.filter { it == "google" || it == "vk" }.forEach { p ->
+            PixelButton(tr("ВОЙТИ ЧЕРЕЗ ", "SIGN IN WITH ") + providerTitle(p).uppercase(), { vm.signInWith(p) }, Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                color = if (p == "vk") androidx.compose.ui.graphics.Color(0xFF0077FF) else Ink)
+        }
+        if (vm.tgBot != null) {
+            PixelButton(tr("ВОЙТИ ЧЕРЕЗ TELEGRAM", "SIGN IN WITH TELEGRAM"), { vm.signInWith("telegram") }, Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                color = androidx.compose.ui.graphics.Color(0xFF2AABEE))
+        }
+        prov.second.forEach { p ->
+            Small(tr("Вход через ${providerTitle(p)} пока не подключён на сервере.", "Sign-in with ${providerTitle(p)} is not connected on the server yet."), color = Gold)
+            Spacer(Modifier.height(6.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+    }
+    vm.accountMsg?.let { Small(it, color = Red); Spacer(Modifier.height(8.dp)) }
+
+    Small(tr(if (register) "Или создай аккаунт по почте:" else "Или по почте и паролю:", if (register) "Or create an account with email:" else "Or with email and password:"))
+    Spacer(Modifier.height(8.dp))
     SvField(email, { email = it.take(120) }, tr("Почта", "Email"))
     Spacer(Modifier.height(10.dp))
     OutlinedTextField(
@@ -40,23 +88,60 @@ fun SignInForm(vm: Vm, onDone: () -> Unit = {}) {
             focusedLabelColor = Cyan, unfocusedLabelColor = Muted, cursorColor = Cyan,
         ),
     )
+    if (register) {
+        Spacer(Modifier.height(10.dp))
+        SvField(nick, { nick = it.take(40) }, tr("Ник (необязательно)", "Nickname (optional)"))
+    }
     error?.let { Spacer(Modifier.height(8.dp)); Small(it, color = Red) }
     Spacer(Modifier.height(12.dp))
     if (busy) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
-    else PixelButton(tr("ВОЙТИ", "SIGN IN"), {
+    else PixelButton(if (register) tr("СОЗДАТЬ АККАУНТ", "CREATE ACCOUNT") else tr("ВОЙТИ", "SIGN IN"), {
         busy = true
         error = null
         scope.launch {
-            error = vm.signIn(email, pass)
+            error = if (register) vm.register(email, pass, nick) else vm.signIn(email, pass)
             busy = false
-            if (error == null) onDone()
         }
-    }, Modifier.fillMaxWidth(), enabled = email.contains('@') && pass.isNotEmpty())
+    }, Modifier.fillMaxWidth(), enabled = email.contains('@') && (if (register) pass.length >= 8 else pass.isNotEmpty()))
     Spacer(Modifier.height(6.dp))
+    Small(
+        if (register) tr("Уже есть аккаунт? Войти", "Have an account? Sign in") else tr("Нет аккаунта? Создать", "No account? Create one"),
+        Modifier.clickable { register = !register; error = null }.padding(vertical = 6.dp), color = Cyan,
+    )
     Small(tr(
-        "Нет аккаунта? Создай его в Svaga Archive — он общий для всех приложений Svaga Games.",
-        "No account? Create one in Svaga Archive — it's shared by all Svaga Games apps.",
+        "Аккаунт Svaga ID общий с Svaga Archive: тот же вход на телефоне, ПК, в браузере и в Telegram.",
+        "The Svaga ID account is shared with Svaga Archive: the same sign-in on the phone, PC, web and Telegram.",
     ))
+}
+
+/** Linked Google / VK / Telegram (sign in with any of them), link more or unlink. */
+@Composable
+fun SignInMethods(vm: Vm) {
+    LaunchedEffect(Unit) { vm.loadProviders(); vm.loadIdentities() }
+    val ids = vm.identities ?: return
+    val prov = vm.providers ?: return
+    val linked = ids.second.associateBy { it.provider }
+    val rows = listOf("google", "vk", "telegram").filter { it in linked || (if (it == "telegram") vm.tgBot != null else it in prov.first) }
+    Spacer(Modifier.height(14.dp))
+    Body(tr("Способы входа", "Sign-in methods"), weight = FontWeight.SemiBold)
+    Spacer(Modifier.height(4.dp))
+    Small(tr("Почта и пароль: ", "Email and password: ") + if (ids.first) tr("заданы", "set") else tr("не заданы", "not set"))
+    rows.forEach { p ->
+        val li = linked[p]
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Body(providerTitle(p))
+                Small(li?.let { it.name ?: tr("привязан", "linked") } ?: tr("не привязан", "not linked"), color = if (li != null) Green else Muted)
+            }
+            if (li != null) PixelButton(tr("ОТВЯЗАТЬ", "UNLINK"), { vm.unlink(p) }, color = Red, filled = false)
+            else PixelButton(tr("ПРИВЯЗАТЬ", "LINK"), { vm.link(p) })
+        }
+    }
+    prov.second.forEach { p ->
+        Spacer(Modifier.height(8.dp))
+        Small(tr("Вход через ${providerTitle(p)} пока не подключён на сервере.", "Sign-in with ${providerTitle(p)} is not connected on the server yet."), color = Gold)
+    }
+    if (vm.linking) { Spacer(Modifier.height(8.dp)); Small(tr("Заверши привязку в открывшемся окне и вернись сюда.", "Finish linking in the window that opened and come back here.")) }
 }
 
 /** Settings card: who is signed in, when the hero was last saved to the cloud. */
@@ -73,7 +158,8 @@ fun SvagaIdCard(vm: Vm) {
             Spacer(Modifier.height(12.dp))
             SignInForm(vm)
         } else {
-            Small(vm.sync.displayName?.let { "$it · ${vm.sync.email}" } ?: (vm.sync.email ?: ""))
+            val mail = vm.sync.email?.takeUnless { it.endsWith("@id.svaga.invalid") }
+            Small(listOfNotNull(vm.sync.displayName, mail).joinToString(" · "))
             Spacer(Modifier.height(4.dp))
             val last = vm.sync.lastSync
             Small(
@@ -91,6 +177,7 @@ fun SvagaIdCard(vm: Vm) {
                 PixelButton(tr("СОХРАНИТЬ", "SYNC"), { vm.syncNow(loadFriends = true) }, Modifier.weight(1f), enabled = !vm.syncing)
                 PixelButton(tr("ВЫЙТИ", "SIGN OUT"), { vm.signOut() }, Modifier.weight(1f), color = Muted, filled = false)
             }
+            SignInMethods(vm)
         }
     }
 }

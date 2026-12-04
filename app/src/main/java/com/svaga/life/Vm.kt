@@ -227,22 +227,134 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun signIn(email: String, password: String): String? = try {
-        withContext(Dispatchers.IO) { sync.signIn(email, password) }
+    suspend fun signIn(email: String, password: String): String? = account { sync.signIn(email, password) }
+
+    suspend fun register(email: String, password: String, name: String): String? = account { sync.register(email, password, name) }
+
+    /** Signs in by [action], then brings the hero from the cloud. Returns an error text or null. */
+    private suspend fun account(action: () -> Unit): String? = try {
+        withContext(Dispatchers.IO) { action() }
+        afterAccount()
+        null
+    } catch (e: ApiError) {
+        accountError(e)
+    } catch (e: Exception) {
+        tr("Нет связи с сервером", "Can't reach the server")
+    }
+
+    private suspend fun afterAccount() {
         val local = state
         val remote = withContext(Dispatchers.IO) { sync.afterSignIn(local) }
         if (remote != null) adopt(remote)
         signedIn = true
         friends = runCatching { withContext(Dispatchers.IO) { sync.friends() } }.getOrDefault(emptyList())
-        null
-    } catch (e: ApiError) {
-        when (e.code) {
-            "invalid_credentials" -> tr("Неверная почта или пароль", "Wrong email or password")
-            "banned" -> tr("Аккаунт заблокирован", "This account is banned")
-            else -> tr("Сервер ответил: ${e.code}", "Server said: ${e.code}")
+        loadIdentities()
+    }
+
+    private fun accountError(e: ApiError) = when (e.code) {
+        "invalid_credentials" -> tr("Неверная почта или пароль", "Wrong email or password")
+        "email_taken" -> tr("Эта почта уже занята — войди с ней", "This email is taken — sign in with it")
+        "invalid_password" -> tr("Пароль — минимум 8 символов", "The password needs at least 8 characters")
+        "invalid_email" -> tr("Проверь почту", "Check the email")
+        "banned" -> tr("Аккаунт заблокирован", "This account is banned")
+        "last_method" -> tr("Это единственный способ входа — сначала привяжи другой", "This is the only way to sign in — link another one first")
+        else -> tr("Сервер ответил: ${e.code}", "Server said: ${e.code}")
+    }
+
+    // ---- Google, VK, Telegram ----
+    /** Enabled services, the ones not connected on the server yet, and the Telegram bot. */
+    var providers by mutableStateOf<Pair<List<String>, List<String>>?>(null)
+        private set
+    var tgBot by mutableStateOf<String?>(null)
+        private set
+    /** The sign-in being confirmed in a browser or in Telegram right now. */
+    var waitingFor by mutableStateOf<String?>(null)
+        private set
+    var accountMsg by mutableStateOf<String?>(null)
+    private var extJob: Job? = null
+
+    fun loadProviders() {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { sync.providers() } }.getOrNull()?.let { providers = it }
+            tgBot = runCatching { withContext(Dispatchers.IO) { sync.telegramBot() } }.getOrNull()
         }
-    } catch (e: Exception) {
-        tr("Нет связи с сервером", "Can't reach the server")
+    }
+
+    private fun openUrl(url: String) {
+        runCatching {
+            getApplication<Application>().startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** Google / VK open the browser, Telegram opens the bot; Life waits until the sign-in is confirmed there. */
+    fun signInWith(provider: String) {
+        extJob?.cancel()
+        accountMsg = null
+        extJob = viewModelScope.launch {
+            val c = try { withContext(Dispatchers.IO) { sync.deviceStart() } } catch (e: Exception) {
+                accountMsg = if (e is ApiError) accountError(e) else tr("Нет связи с сервером", "Can't reach the server"); return@launch
+            }
+            waitingFor = provider
+            openUrl(if (provider == "telegram") "https://t.me/$tgBot?start=login_${c.code.replace("-", "")}" else sync.oauthUrl(provider, c.code))
+            try {
+                val until = System.currentTimeMillis() + c.expiresIn * 1000L
+                while (System.currentTimeMillis() < until) {
+                    delay(c.interval.coerceAtLeast(2) * 1000L)
+                    val st = try { withContext(Dispatchers.IO) { sync.devicePoll(c.poll) } } catch (e: ApiError) {
+                        if (e.code == "banned") { accountMsg = accountError(e); return@launch }
+                        "pending"
+                    } catch (e: Exception) { "pending" }
+                    if (st == "ok") {
+                        waitingFor = null
+                        runCatching { afterAccount() }
+                        toast = tr("Вход выполнен", "Signed in")
+                        return@launch
+                    }
+                    if (st == "expired") break
+                }
+                accountMsg = tr("Код входа устарел. Попробуй ещё раз.", "The sign-in code expired. Try again.")
+            } finally {
+                waitingFor = null
+            }
+        }
+    }
+
+    fun cancelSignInWith() { extJob?.cancel(); waitingFor = null }
+
+    // ---- linked sign-in methods ----
+    var identities by mutableStateOf<Pair<Boolean, List<Sync.Identity>>?>(null)
+        private set
+    var linking by mutableStateOf(false)
+        private set
+
+    fun loadIdentities() {
+        if (!sync.signedIn) return
+        viewModelScope.launch { runCatching { withContext(Dispatchers.IO) { sync.identities() } }.getOrNull()?.let { identities = it } }
+    }
+
+    fun link(provider: String) {
+        viewModelScope.launch {
+            try {
+                val url = withContext(Dispatchers.IO) { sync.linkUrl(provider) }
+                openUrl(url)
+                linking = true
+                repeat(30) {
+                    delay(4000)
+                    val ids = runCatching { withContext(Dispatchers.IO) { sync.identities() } }.getOrNull() ?: return@repeat
+                    identities = ids
+                    if (ids.second.any { it.provider == provider }) { toast = tr("Привязано", "Linked"); linking = false; return@launch }
+                }
+            } catch (e: ApiError) { toast = accountError(e) } catch (e: Exception) { toast = tr("Нет связи с сервером", "Can't reach the server") }
+            linking = false
+        }
+    }
+
+    fun unlink(provider: String) {
+        viewModelScope.launch {
+            try { withContext(Dispatchers.IO) { sync.unlink(provider) }; loadIdentities() }
+            catch (e: ApiError) { toast = accountError(e) } catch (e: Exception) { toast = tr("Нет связи с сервером", "Can't reach the server") }
+        }
     }
 
     fun signOut() {
@@ -251,6 +363,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         signedIn = false
         friends = emptyList()
         party = null
+        identities = null
     }
 
     private fun apply(d: Done, okText: String? = null) {

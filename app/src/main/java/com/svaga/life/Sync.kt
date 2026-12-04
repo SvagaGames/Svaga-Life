@@ -91,6 +91,69 @@ class Sync(ctx: Context) {
             .putString("name", u?.optString("displayName")?.takeIf { it.isNotBlank() && it != "null" }).putInt("rev", 0).apply()
     }
 
+    private fun keepUser(o: JSONObject, fallbackEmail: String? = null) {
+        keepTokens(o)
+        val u = o.optJSONObject("user")
+        prefs.edit().putString("email", u?.optString("email")?.takeIf { it.isNotBlank() && it != "null" } ?: fallbackEmail)
+            .putString("name", u?.optString("displayName")?.takeIf { it.isNotBlank() && it != "null" }).putInt("rev", 0).apply()
+    }
+
+    /** A new Svaga ID account (the same as in Svaga Archive). */
+    fun register(email: String, password: String, name: String) {
+        val b = JSONObject().put("email", email.trim()).put("password", password)
+        if (name.isNotBlank()) b.put("displayName", name.trim())
+        keepUser(call("POST", "/v1/auth/register", b, auth = false), email.trim())
+    }
+
+    // Google, VK and Telegram: Life asks for a one-time code, the browser or the Telegram bot confirms it, Life polls.
+    data class DeviceCode(val code: String, val poll: String, val interval: Int, val expiresIn: Int)
+
+    fun deviceStart(): DeviceCode {
+        val o = call("POST", "/v1/auth/device/start", JSONObject().put("name", "Svaga Life"), auth = false)
+        return DeviceCode(o.getString("code"), o.getString("pollToken"), o.optInt("interval", 3), o.optInt("expiresIn", 600))
+    }
+
+    /** "pending", "expired" or "ok" (then the account is saved). */
+    fun devicePoll(poll: String): String {
+        val o = call("POST", "/v1/auth/device/poll", JSONObject().put("pollToken", poll), auth = false)
+        val st = o.optString("status", "pending")
+        if (st == "ok") keepUser(o)
+        return st
+    }
+
+    fun oauthUrl(provider: String, code: String) = "$SVAGA_API/v1/auth/oauth/$provider/start?device=${code.replace("-", "")}"
+
+    /** Sign-in services on the server: enabled ones and the ones not connected yet (Yandex). */
+    fun providers(): Pair<List<String>, List<String>> {
+        val o = call("GET", "/v1/auth/providers", auth = false)
+        fun list(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
+        return list("providers") to list("paused")
+    }
+
+    fun telegramBot(): String? {
+        val o = call("GET", "/v1/telegram/info", auth = false)
+        return if (o.optBoolean("enabled")) o.optString("bot").takeIf { it.isNotBlank() && it != "null" } else null
+    }
+
+    data class Identity(val provider: String, val name: String?)
+
+    /** Linked Google / VK / Telegram and whether the account has a password. */
+    fun identities(): Pair<Boolean, List<Identity>> {
+        val o = call("GET", "/v1/me/identities")
+        val a = o.optJSONArray("items")
+        val items = List(a?.length() ?: 0) {
+            val x = a!!.getJSONObject(it)
+            Identity(x.optString("provider"), (x.optString("name").takeIf { n -> n.isNotBlank() && n != "null" } ?: x.optString("email").takeIf { e -> e.isNotBlank() && e != "null" }))
+        }
+        return o.optBoolean("hasPassword", true) to items
+    }
+
+    fun linkUrl(provider: String): String =
+        if (provider == "telegram") call("POST", "/v1/telegram/link-start", JSONObject()).getString("url")
+        else call("POST", "/v1/me/identities/$provider/start", JSONObject().put("ret", "page")).getString("url")
+
+    fun unlink(provider: String) { call("DELETE", "/v1/me/identities/$provider") }
+
     fun signOut() {
         prefs.edit().clear().apply()
     }
