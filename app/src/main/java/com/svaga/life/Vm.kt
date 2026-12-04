@@ -44,6 +44,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         private set
     /** The day the screens show; refreshed when the app comes back to the front. */
     var today by mutableStateOf(LocalDate.now())
+        private set
 
     init {
         // the date moves on by itself: a new day, a new month, a new season's festival — without reopening the app
@@ -55,7 +56,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
             }
         }
     }
-        private set
 
     /** Shown once per new level, then marked seen. */
     var levelUp by mutableStateOf<Int?>(null)
