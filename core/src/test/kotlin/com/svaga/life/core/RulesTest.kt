@@ -190,6 +190,35 @@ class RulesTest {
         assertEquals(0, Rules.snowflakes(s, LocalDate.of(2027, 2, 1)))
     }
 
+    @Test fun festivalsSwitchByTheDate() {
+        assertEquals("spring", Rules.festivalOn(LocalDate.of(2027, 3, 20))?.code)
+        assertEquals("spring", Rules.festivalOn(LocalDate.of(2027, 4, 10))?.code)
+        assertNull(Rules.festivalOn(LocalDate.of(2027, 4, 11)))
+        assertEquals("summer", Rules.festivalOn(LocalDate.of(2027, 7, 1))?.code)
+        assertEquals("autumn", Rules.festivalOn(LocalDate.of(2027, 10, 10))?.code)
+        assertEquals("winter", Rules.festivalOn(LocalDate.of(2027, 1, 3))?.code)
+        assertNull(Rules.festivalOn(LocalDate.of(2027, 2, 14)))
+        val (next, start) = Rules.nextFestival(LocalDate.of(2027, 2, 14))
+        assertEquals("spring", next.code); assertEquals(LocalDate.of(2027, 3, 20), start)
+        assertEquals("winter", Rules.nextFestival(LocalDate.of(2027, 10, 11)).first.code)
+        // a spring festival: rituals and its quests give petals, the wreath once a year
+        var s = base().copy(rituals = listOf(read))
+        var day = LocalDate.of(2027, 3, 20)
+        for (i in 0 until 4) {
+            s = Rules.completeRitual(s, read, day, Source.PHOTO, 0, id()).state
+            val q = Rules.festivalQuest(day)!!
+            assertTrue(q.id.startsWith("sp_"))
+            s = Rules.completeQuest(s, q, day, Source.PHOTO, 0, id(), "Весна").state
+            day = day.plusDays(1)
+        }
+        assertEquals(16, Rules.festivalTokens(s, day))
+        val got = Rules.claimFestival(s, day, "wreath")!!
+        assertTrue(got.items.any { it.base == Content.SPRING_WREATH && it.rarity == Rarity.LEGENDARY })
+        assertTrue("spring_keeper" in Rules.titles(got))
+        assertNull(Rules.claimFestival(got, day, "wreath2"))
+        assertEquals("spring2027", Rules.festivalKey(Content.FESTIVALS[1], day))
+    }
+
     @Test fun storyPlaysInOrderAndOnce() {
         var s = GameState()
         assertNull(Story.next(s, d0))

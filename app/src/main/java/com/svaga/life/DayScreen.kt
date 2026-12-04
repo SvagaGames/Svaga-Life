@@ -38,6 +38,7 @@ import com.svaga.life.core.Quest
 import com.svaga.life.core.Ritual
 import com.svaga.life.core.Rules
 import com.svaga.life.core.Stat
+import com.svaga.life.core.Text2
 
 @Composable
 fun HeroHeader(vm: Vm) {
@@ -175,8 +176,11 @@ fun DayScreen(vm: Vm, onFocus: () -> Unit) {
         // ---------- random event of the day ----------
         DayEventCard(vm)
 
-        // ---------- winter event ----------
-        vm.winterQuest()?.let { wq -> WinterCard(vm, wq, onPhoto = { photoFor = wq; camera.launch(null) }) }
+        // ---------- seasonal festival: turns on and off by the date ----------
+        val fest = vm.festival()
+        val fq = vm.festivalQuest()
+        if (fest != null && fq != null) FestivalCard(vm, fest, fq, onPhoto = { photoFor = fq; camera.launch(null) })
+        else UpcomingFestival(vm)
 
         // ---------- focus ----------
         Spacer(Modifier.height(16.dp))
@@ -188,47 +192,92 @@ fun DayScreen(vm: Vm, onFocus: () -> Unit) {
     if (adding) AddRitualDialog(vm) { adding = false }
 }
 
-/** "Winter Lights", 20 December – 10 January: a winter quest a day and snowflakes for the scarf. */
+private fun festColor(f: Content.Festival) = when (f.code) {
+    "winter" -> Color(0xFF9FDBFF)
+    "spring" -> Color(0xFFFF9ECF)
+    "summer" -> Color(0xFFFFD25A)
+    else -> Color(0xFFFF9F4A)
+}
+
+private fun festItemEmoji(f: Content.Festival) = when (f.code) { "winter" -> "🧣"; "spring" -> "💐"; "summer" -> "📿"; else -> "🧥" }
+
+private val STAT_GEN = mapOf(
+    Stat.STR to Text2("Силы", "Strength"), Stat.AGI to Text2("Ловкости", "Agility"), Stat.INT to Text2("Ума", "Mind"),
+    Stat.SPI to Text2("Духа", "Spirit"), Stat.CHA to Text2("Обаяния", "Charm"), Stat.CRA to Text2("Мастерства", "Mastery"),
+)
+
+private fun endDay(f: Content.Festival, ru: Boolean): String {
+    val m = f.startMonth % 12 + 1
+    val ruM = listOf("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
+    val enM = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+    return if (ru) "10 ${ruM[m - 1]}" else "10 ${enM[m - 1]}"
+}
+
+/** The season's festival (20th of a season's first month – 10th of the next): a quest a day and tokens for a legendary item. */
 @Composable
-private fun WinterCard(vm: Vm, q: Quest, onPhoto: () -> Unit) {
-    val flakes = vm.snowflakes()
-    val claimed = vm.winterClaimed()
-    val ice = Color(0xFF9FDBFF)
-    Section(tr("❄️ Зимние огни", "❄️ Winter Lights"))
+private fun FestivalCard(vm: Vm, f: Content.Festival, q: Quest, onPhoto: () -> Unit) {
+    val tokens = vm.festivalTokens()
+    val claimed = vm.festivalClaimed()
+    val goal = Rules.FESTIVAL_GOAL
+    val c = festColor(f)
+    val stat = STAT_GEN.getValue(f.stat)
+    Section("${f.emoji} ${f.name.get(RU)}")
     Small(
-        tr("До 10 января: ритуал — 1 снежинка, зимнее задание — 3. Собери ${Rules.SNOWFLAKES_GOAL} — получишь легендарный шарф.",
-            "Until 10 January: a ritual is 1 snowflake, a winter quest is 3. Collect ${Rules.SNOWFLAKES_GOAL} for a legendary scarf."),
+        tr("До ${endDay(f, true)}: ритуал — 1 ${f.token}, ${f.quest.ru.lowercase()} — 3. Собери $goal ${f.tokens.ru} — получишь легендарную вещь.",
+            "Until ${endDay(f, false)}: a ritual is 1 ${f.token}, a ${f.quest.en.lowercase()} is 3. Collect $goal ${f.tokens.en} for a legendary item."),
         Modifier.padding(horizontal = 20.dp),
     )
     Spacer(Modifier.height(6.dp))
     val done = Rules.questDoneOn(vm.state, q.id, vm.today)
     var menu by remember(q.id) { mutableStateOf(false) }
     Box {
-        DeedRow(q.emoji, q.title.get(RU), tr("Зимнее задание · ❄×3", "Winter quest · ❄×3"), q.xp, done, ice, { vm.tickQuest(q) }, { menu = true })
+        DeedRow(q.emoji, q.title.get(RU), "${f.quest.get(RU)} · ${f.token}×3", q.xp, done, c, { vm.tickQuest(q) }, { menu = true })
         DropdownMenu(menu, { menu = false }) {
             if (!done) DropdownMenuItem(text = { Text(tr("Отметить с фото (100% опыта)", "Tick with a photo (100% XP)")) }, onClick = {
                 menu = false; onPhoto()
             }, leadingIcon = { Icon(Icons.Filled.PhotoCamera, null) })
         }
     }
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), border = ice.copy(alpha = 0.5f), padding = 14.dp) {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), border = c.copy(alpha = 0.5f), padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("🧣", fontSize = 26.sp)
+            Text(festItemEmoji(f), fontSize = 26.sp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Body(tr("Шарф Зимних огней", "Winter Lights Scarf"), weight = FontWeight.SemiBold)
-                Small(tr("Легендарный амулет: +10% Обаяния", "Legendary amulet: +10% Charisma"))
+                Body(f.itemName.get(RU), weight = FontWeight.SemiBold)
+                Small(tr("Легендарная вещь: +10% ${stat.ru}", "Legendary item: +10% ${stat.en}"))
             }
-            Text("❄ ${flakes.coerceAtMost(Rules.SNOWFLAKES_GOAL)}/${Rules.SNOWFLAKES_GOAL}", color = ice, fontSize = 11.sp, fontFamily = Pixel)
+            Text("${f.token} ${tokens.coerceAtMost(goal)}/$goal", color = c, fontSize = 11.sp, fontFamily = Pixel)
         }
         Spacer(Modifier.height(8.dp))
-        Bar(flakes.toFloat() / Rules.SNOWFLAKES_GOAL, ice)
-        if (!claimed && flakes >= Rules.SNOWFLAKES_GOAL) {
+        Bar(tokens.toFloat() / goal, c)
+        if (!claimed && tokens >= goal) {
             Spacer(Modifier.height(10.dp))
-            PixelButton(tr("ЗАБРАТЬ ШАРФ", "CLAIM THE SCARF"), { vm.claimWinter() }, Modifier.fillMaxWidth(), color = ice)
+            PixelButton(tr("ЗАБРАТЬ НАГРАДУ", "CLAIM THE REWARD"), { vm.claimFestival() }, Modifier.fillMaxWidth(), color = c)
         } else if (claimed) {
             Spacer(Modifier.height(6.dp))
-            Small(tr("Шарф получен — загляни в снаряжение героя.", "Scarf received — check your hero's gear."), color = Green)
+            Small(tr("Награда получена — загляни в снаряжение героя.", "Reward received — check your hero's gear."), color = Green)
+        }
+    }
+}
+
+/** Between festivals: which one comes next and when (shown in the last two weeks before it). */
+@Composable
+private fun UpcomingFestival(vm: Vm) {
+    val (f, start) = vm.nextFestival()
+    val days = java.time.temporal.ChronoUnit.DAYS.between(vm.today, start)
+    if (days > 14) return
+    val c = festColor(f)
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), border = c.copy(alpha = 0.35f), padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(f.emoji, fontSize = 24.sp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Body(tr("Скоро: ${f.name.ru}", "Coming soon: ${f.name.en}"), weight = FontWeight.SemiBold)
+                Small(tr(
+                    if (days == 1L) "Начнётся завтра, 20-го. Задание в день и ${f.tokens.ru} для легендарной вещи." else "Через $days дн., 20-го. Задание в день и ${f.tokens.ru} для легендарной вещи.",
+                    if (days == 1L) "Starts tomorrow, on the 20th. A quest a day and ${f.tokens.en} for a legendary item." else "In $days days, on the 20th. A quest a day and ${f.tokens.en} for a legendary item.",
+                ))
+            }
         }
     }
 }

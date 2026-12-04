@@ -134,6 +134,9 @@ object Content {
         Title("perfect7", "💎", Text2("Безупречный", "Flawless"), Text2("Проведи 7 идеальных дней", "Have 7 perfect days")),
         Title("lucky", "🍀", Text2("Счастливчик", "Lucky one"), Text2("Нанеси 25 критических ударов", "Land 25 critical hits")),
         Title("winter_keeper", "🎆", Text2("Хранитель огней", "Keeper of Lights"), Text2("Собери 15 снежинок в ивенте «Зимние огни»", "Collect 15 snowflakes in the Winter Lights event")),
+        Title("spring_keeper", "🌸", Text2("Вестник весны", "Herald of Spring"), Text2("Собери 15 лепестков в ивенте «Весеннее пробуждение»", "Collect 15 petals in the Spring Awakening event")),
+        Title("summer_keeper", "☀️", Text2("Дитя солнца", "Child of the Sun"), Text2("Собери 15 солнечных искр в ивенте «Летнее солнцестояние»", "Collect 15 sun sparks in the Summer Solstice event")),
+        Title("autumn_keeper", "🍁", Text2("Хозяин ярмарки", "Master of the Fair"), Text2("Собери 15 кленовых листьев в ивенте «Осенняя ярмарка»", "Collect 15 maple leaves in the Autumn Fair event")),
         Title("awakened", "🌅", Text2("Пробудившийся", "Awakened"), Text2("Пройди Главу 1", "Finish Chapter 1")),
         Title("wanderer", "🌾", Text2("Странник степей", "Steppe Wanderer"), Text2("Пройди Главу 2", "Finish Chapter 2")),
         Title("scholar", "📚", Text2("Звёздный книжник", "Star Scholar"), Text2("Пройди Главу 3", "Finish Chapter 3")),
@@ -192,10 +195,41 @@ object Content {
 
     /** Item bases from this number on are unique event items with their own names. */
     const val WINTER_SCARF = 100
+    const val SPRING_WREATH = 101
+    const val SUMMER_AMULET = 102
+    const val AUTUMN_CLOAK = 103
 
     fun itemName(i: Item, ru: Boolean): String =
-        if (i.base == WINTER_SCARF) Text2("Шарф Зимних огней", "Winter Lights Scarf").get(ru)
-        else ITEM_BASES.getValue(i.slot)[i.base.coerceIn(0, 2)].get(ru) + " " + STAT_OF.getValue(i.stat).get(ru)
+        FESTIVALS.firstOrNull { it.itemBase == i.base }?.itemName?.get(ru)
+            ?: (ITEM_BASES.getValue(i.slot)[i.base.coerceIn(0, 2)].get(ru) + " " + STAT_OF.getValue(i.stat).get(ru))
+
+    /**
+     * Seasonal festivals: each runs every year from the 20th of its first month to the 10th of the next one and turns on
+     * and off by the date alone. A festival gives one extra quest a day; rituals give 1 token, its quests 3; 15 tokens
+     * bring a legendary item and a title.
+     */
+    data class Festival(
+        val code: String, val startMonth: Int, val emoji: String, val token: String, val name: Text2, val tokens: Text2,
+        val quest: Text2, val itemBase: Int, val itemName: Text2, val slot: Slot, val stat: Stat, val title: String, val questPrefix: String,
+        val quests: List<Quest>,
+    )
+
+    val FESTIVALS: List<Festival> by lazy {
+        listOf(
+            Festival("winter", 12, "❄️", "❄", Text2("Зимние огни", "Winter Lights"), Text2("снежинок", "snowflakes"),
+                Text2("Зимнее задание", "Winter quest"), WINTER_SCARF, Text2("Шарф Зимних огней", "Winter Lights Scarf"),
+                Slot.AMULET, Stat.CHA, "winter_keeper", "w_", WINTER_QUESTS),
+            Festival("spring", 3, "🌸", "🌸", Text2("Весеннее пробуждение", "Spring Awakening"), Text2("лепестков", "petals"),
+                Text2("Весеннее задание", "Spring quest"), SPRING_WREATH, Text2("Венок Весеннего пробуждения", "Spring Awakening Wreath"),
+                Slot.HEAD, Stat.AGI, "spring_keeper", "sp_", SPRING_QUESTS),
+            Festival("summer", 6, "☀️", "☀", Text2("Летнее солнцестояние", "Summer Solstice"), Text2("солнечных искр", "sun sparks"),
+                Text2("Летнее задание", "Summer quest"), SUMMER_AMULET, Text2("Амулет Солнцестояния", "Solstice Amulet"),
+                Slot.AMULET, Stat.STR, "summer_keeper", "su_", SUMMER_QUESTS),
+            Festival("autumn", 9, "🍁", "🍁", Text2("Осенняя ярмарка", "Autumn Fair"), Text2("кленовых листьев", "maple leaves"),
+                Text2("Осеннее задание", "Autumn quest"), AUTUMN_CLOAK, Text2("Плащ Листопада", "Leaf-fall Cloak"),
+                Slot.BODY, Stat.INT, "autumn_keeper", "au_", AUTUMN_QUESTS),
+        )
+    }
 
     /** "Winter Lights": one extra quest a day from 20 December to 10 January. */
     val WINTER_QUESTS = listOf(
@@ -207,6 +241,39 @@ object Content {
         Quest("w_snow", STR, 50, "❄️", Text2("Сделай 40 приседаний или почисти снег", "Do 40 squats or shovel some snow")),
         Quest("w_gift", CHA, 50, "🎁", Text2("Сделай кому-то маленький подарок", "Give someone a small gift")),
         Quest("w_learn", INT, 50, "✨", Text2("Узнай что-то новое о зимних традициях", "Learn something new about winter traditions")),
+    )
+
+    val SPRING_QUESTS = listOf(
+        Quest("sp_walk", AGI, 50, "🌱", Text2("Пройди 30 минут пешком и найди первые цветы", "Walk for 30 minutes and find the first flowers")),
+        Quest("sp_clean", CRA, 50, "🧹", Text2("Весенняя уборка: разбери один шкаф или полку", "Spring cleaning: sort out one wardrobe or shelf")),
+        Quest("sp_plant", CRA, 50, "🪴", Text2("Посади что-нибудь или пересади растение", "Plant something or repot a plant")),
+        Quest("sp_run", STR, 50, "🏃", Text2("Пробежка или 15 минут зарядки на свежем воздухе", "A run or 15 minutes of exercise outdoors")),
+        Quest("sp_learn", INT, 50, "📖", Text2("Начни новую книгу или курс", "Start a new book or course")),
+        Quest("sp_call", CHA, 50, "📞", Text2("Позвони родным просто так", "Call your family just because")),
+        Quest("sp_air", SPI, 50, "🌤️", Text2("10 минут у открытого окна без телефона", "10 minutes by an open window without your phone")),
+        Quest("sp_bike", AGI, 50, "🚲", Text2("Достань велосипед или ролики — первый выезд", "Get the bike or skates out — the first ride")),
+    )
+
+    val SUMMER_QUESTS = listOf(
+        Quest("su_swim", STR, 50, "🏊", Text2("Поплавай или сделай 50 приседаний", "Go for a swim or do 50 squats")),
+        Quest("su_sunrise", SPI, 50, "🌅", Text2("Встреть рассвет или закат", "Watch a sunrise or a sunset")),
+        Quest("su_hike", AGI, 50, "🥾", Text2("Прогулка на природе — 5000 шагов", "A walk in nature — 5,000 steps")),
+        Quest("su_fruit", SPI, 50, "🍓", Text2("Съешь ягоды или фрукты вместо сладкого", "Eat berries or fruit instead of sweets")),
+        Quest("su_picnic", CHA, 50, "🧺", Text2("Позови друзей на пикник или прогулку", "Invite friends for a picnic or a walk")),
+        Quest("su_photo", CRA, 50, "📷", Text2("Сделай три летних фото", "Take three summer photos")),
+        Quest("su_read", INT, 50, "📚", Text2("Почитай 30 минут на свежем воздухе", "Read for 30 minutes outdoors")),
+        Quest("su_water", STR, 50, "💧", Text2("Выпей 2 литра воды за день", "Drink 2 litres of water today")),
+    )
+
+    val AUTUMN_QUESTS = listOf(
+        Quest("au_leaves", AGI, 50, "🍂", Text2("Прогулка по осеннему парку 20 минут", "A 20-minute walk in an autumn park")),
+        Quest("au_learn", INT, 50, "🎓", Text2("Час учёбы: курс, язык или новая тема", "An hour of study: a course, a language or a new topic")),
+        Quest("au_harvest", CRA, 50, "🥧", Text2("Приготовь блюдо из сезонных продуктов", "Cook a dish from seasonal produce")),
+        Quest("au_plan", INT, 50, "🗂️", Text2("Разбери дела и составь план на месяц", "Sort your tasks and plan the month")),
+        Quest("au_tea", SPI, 50, "☕", Text2("Тёплый напиток и 15 минут тишины", "A warm drink and 15 minutes of quiet")),
+        Quest("au_help", CHA, 50, "🤝", Text2("Помоги кому-нибудь с делом", "Help someone with a task")),
+        Quest("au_gym", STR, 50, "🏋️", Text2("Силовая тренировка 20 минут", "A 20-minute strength workout")),
+        Quest("au_craft", CRA, 50, "🧶", Text2("Смастери или почини что-нибудь своими руками", "Make or fix something with your hands")),
     )
 
     /** Ready-made bosses: big goals with a picture. */

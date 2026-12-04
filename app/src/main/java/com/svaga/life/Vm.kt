@@ -44,6 +44,17 @@ class Vm(app: Application) : AndroidViewModel(app) {
         private set
     /** The day the screens show; refreshed when the app comes back to the front. */
     var today by mutableStateOf(LocalDate.now())
+
+    init {
+        // the date moves on by itself: a new day, a new month, a new season's festival — without reopening the app
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(30_000)
+                val now = LocalDate.now()
+                if (now != today) today = now
+            }
+        }
+    }
         private set
 
     /** Shown once per new level, then marked seen. */
@@ -395,16 +406,20 @@ class Vm(app: Application) : AndroidViewModel(app) {
         perfectDay = true
     }
 
-    // ---------------- winter event ----------------
+    // ---------------- seasonal festivals (switch on and off by the date) ----------------
 
-    fun winterQuest() = Rules.winterQuest(today)
-    fun snowflakes() = Rules.snowflakes(state, today)
-    fun winterClaimed() = Rules.winterKey(today) in state.granted
+    fun festival() = Rules.festivalOn(today)
+    fun nextFestival() = Rules.nextFestival(today)
+    fun festivalQuest() = Rules.festivalQuest(today)
+    fun festivalTokens() = Rules.festivalTokens(state, today)
+    fun festivalClaimed() = Rules.festivalOn(today)?.let { Rules.festivalKey(it, today) in state.granted } ?: false
 
-    fun claimWinter() {
-        val next = Rules.claimWinter(state, today, newId()) ?: return
+    fun claimFestival() {
+        val f = Rules.festivalOn(today) ?: return
+        val next = Rules.claimFestival(state, today, newId()) ?: return
         commit(next)
-        toast = tr("🎆 Шарф Зимних огней твой! +10% Обаяния, титул «Хранитель огней»", "🎆 The Winter Lights Scarf is yours! +10% Charisma, title Keeper of Lights")
+        val title = com.svaga.life.core.Content.TITLES.firstOrNull { it.code == f.title }?.name?.get(RU) ?: ""
+        toast = tr("🎆 ${f.itemName.get(true)} твой! Титул «$title»", "🎆 The ${f.itemName.get(false)} is yours! Title “$title”")
     }
 
     fun dismissLevelUp() {

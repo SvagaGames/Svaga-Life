@@ -63,7 +63,8 @@ object Rules {
 
     fun doneOn(s: GameState, ritualId: String, day: LocalDate) = s.events.any { it.ritualId == ritualId && it.day == day }
     /** One of the three daily quests (not a winter quest, not a "Holding on" check). */
-    fun isDailyQuest(e: Event) = e.questId != null && !e.questId.startsWith("w_") && !e.questId.startsWith("vow:")
+    fun isDailyQuest(e: Event) = e.questId != null && !e.questId.startsWith("vow:") &&
+        Content.FESTIVALS.none { e.questId.startsWith(it.questPrefix) }
 
     fun questDoneOn(s: GameState, questId: String, day: LocalDate) = s.events.any { it.questId == questId && it.day == day }
 
@@ -211,35 +212,57 @@ object Rules {
         return Done(next, e, lvl, lvl)
     }
 
-    // ---------------- winter event ----------------
+    // ---------------- seasonal festivals ----------------
 
     const val SNOWFLAKES_GOAL = 15
+    const val FESTIVAL_GOAL = SNOWFLAKES_GOAL
 
-    /** "Winter Lights" runs every year from 20 December to 10 January. */
-    fun winterOn(day: LocalDate): Boolean = (day.monthValue == 12 && day.dayOfMonth >= 20) || (day.monthValue == 1 && day.dayOfMonth <= 10)
+    /** The festival running on [day], if any: from the 20th of its month to the 10th of the next one, every year. */
+    fun festivalOn(day: LocalDate): Content.Festival? = Content.FESTIVALS.firstOrNull { f ->
+        val next = f.startMonth % 12 + 1
+        (day.monthValue == f.startMonth && day.dayOfMonth >= 20) || (day.monthValue == next && day.dayOfMonth <= 10)
+    }
 
-    /** The event's key by the year it starts in (December). */
+    /** The next festival after [day] and the day it starts. */
+    fun nextFestival(day: LocalDate): Pair<Content.Festival, LocalDate> = Content.FESTIVALS.map { f ->
+        var start = LocalDate.of(day.year, f.startMonth, 20)
+        if (!start.isAfter(day)) start = start.plusYears(1)
+        f to start
+    }.minByOrNull { it.second }!!
+
+    /** A festival's key by the year it starts in: "winter2026", "spring2027". */
+    fun festivalKey(f: Content.Festival, day: LocalDate): String =
+        f.code + (if (day.monthValue < f.startMonth) day.year - 1 else day.year)
+
+    /** The extra quest of the day while a festival runs. */
+    fun festivalQuest(day: LocalDate): Quest? {
+        val f = festivalOn(day) ?: return null
+        return f.quests[Math.floorMod(day.toEpochDay(), f.quests.size.toLong()).toInt()]
+    }
+
+    /** Tokens of the running festival: one for each ritual done during it this year, three for each of its quests. */
+    fun festivalTokens(s: GameState, today: LocalDate): Int {
+        val f = festivalOn(today) ?: return 0
+        val key = festivalKey(f, today)
+        return s.events.filter { festivalOn(it.day) == f && festivalKey(f, it.day) == key }
+            .sumOf { e -> if (e.questId?.startsWith(f.questPrefix) == true) 3 else if (e.ritualId != null) 1 else 0 }
+    }
+
+    /** 15 tokens: the festival's legendary item (+10% to its characteristic) and its title. Once a year. */
+    fun claimFestival(s: GameState, today: LocalDate, id: String): GameState? {
+        val f = festivalOn(today) ?: return null
+        val key = festivalKey(f, today)
+        if (key in s.granted || festivalTokens(s, today) < FESTIVAL_GOAL) return null
+        val item = Item(id, f.slot, Rarity.LEGENDARY, f.stat, f.itemBase)
+        return s.copy(items = s.items + item, granted = s.granted + key + f.title)
+    }
+
+    // the winter names kept for the code and tests written before the other festivals
+    fun winterOn(day: LocalDate): Boolean = festivalOn(day)?.code == "winter"
     fun winterKey(day: LocalDate): String = "winter" + (if (day.monthValue == 1) day.year - 1 else day.year)
-
-    /** The extra quest of the day while the event runs. */
-    fun winterQuest(day: LocalDate): Quest? =
-        if (!winterOn(day)) null else Content.WINTER_QUESTS[Math.floorMod(day.toEpochDay(), Content.WINTER_QUESTS.size.toLong()).toInt()]
-
-    /** Snowflakes: one for each ritual done during this year's event, three for each winter quest. */
-    fun snowflakes(s: GameState, today: LocalDate): Int {
-        if (!winterOn(today)) return 0
-        val key = winterKey(today)
-        return s.events.filter { winterOn(it.day) && winterKey(it.day) == key }
-            .sumOf { e -> if (e.questId?.startsWith("w_") == true) 3 else if (e.ritualId != null) 1 else 0 }
-    }
-
-    /** 15 snowflakes: the legendary Winter Lights Scarf (+10% Charisma) and the Keeper of Lights title. */
-    fun claimWinter(s: GameState, today: LocalDate, id: String): GameState? {
-        val key = winterKey(today)
-        if (!winterOn(today) || key in s.granted || snowflakes(s, today) < SNOWFLAKES_GOAL) return null
-        val item = Item(id, Slot.AMULET, Rarity.LEGENDARY, Stat.CHA, Content.WINTER_SCARF)
-        return s.copy(items = s.items + item, granted = s.granted + key + "winter_keeper")
-    }
+    fun winterQuest(day: LocalDate): Quest? = if (winterOn(day)) festivalQuest(day) else null
+    fun snowflakes(s: GameState, today: LocalDate): Int = if (winterOn(today)) festivalTokens(s, today) else 0
+    fun claimWinter(s: GameState, today: LocalDate, id: String): GameState? = if (winterOn(today)) claimFestival(s, today, id) else null
 
     fun buy(s: GameState, r: Reward, now: Long, id: String): Done {
         val lvl = heroLevel(s).level
@@ -432,7 +455,7 @@ object Rules {
                 "walker" -> s.events.filter { e -> s.rituals.any { it.id == e.ritualId && it.check == Check.STEPS } }.sumOf { it.amount } >= 100_000
                 "perfect7" -> perfectDays(s) >= 7
                 "lucky" -> s.events.count { it.crit } >= 25
-                "winter_keeper" -> "winter_keeper" in s.granted
+                "winter_keeper", "spring_keeper", "summer_keeper", "autumn_keeper" -> t.code in s.granted
                 "founder" -> s.hero != null && s.hero.createdDay < FIRST_SEASON_END
                 "awakened" -> "chapter1" in s.granted
                 "wanderer" -> "chapter2" in s.granted
