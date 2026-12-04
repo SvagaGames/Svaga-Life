@@ -52,6 +52,7 @@ class Sync(ctx: Context) {
         c.connectTimeout = 10_000
         c.readTimeout = 15_000
         c.setRequestProperty("accept", "application/json")
+        c.setRequestProperty("X-Client", "svaga-life/${BuildConfig.VERSION_NAME}")
         if (auth) prefs.getString("access", null)?.let { c.setRequestProperty("authorization", "Bearer $it") }
         if (body != null) {
             c.doOutput = true
