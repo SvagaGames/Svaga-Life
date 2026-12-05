@@ -47,6 +47,7 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashNote.install(applicationContext)
         enableEdgeToEdge()
         // Health Connect opens the app to show why it reads steps and sleep: show only the privacy text then
         val privacyOnly = intent?.action in setOf("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE", "android.intent.action.VIEW_PERMISSION_USAGE")
@@ -209,4 +210,18 @@ private fun PerfectDayDialog(vm: Vm) {
             PixelButton(tr("ЛЕГЕНДА!", "LEGENDARY!"), { vm.perfectDay = false }, color = Cyan)
         }
     }
+}
+
+
+/** The last crash, kept so a bug report can carry it (the player chooses to attach it). */
+object CrashNote {
+    fun install(ctx: android.content.Context) {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { java.io.File(ctx.filesDir, "crash.txt").writeText(e.stackTraceToString().take(4000)) }
+            previous?.uncaughtException(t, e)
+        }
+    }
+    fun read(ctx: android.content.Context): String? =
+        runCatching { java.io.File(ctx.filesDir, "crash.txt").takeIf { it.exists() }?.readText() }.getOrNull()
 }

@@ -266,6 +266,21 @@ class Vm(app: Application) : AndroidViewModel(app) {
         loadIdentities()
     }
 
+    fun sendFeedback(kind: String, text: String, log: String?, done: (String?) -> Unit) {
+        viewModelScope.launch {
+            val err = try {
+                withContext(Dispatchers.IO) { sync.feedback(kind, text, log) }
+                null
+            } catch (e: ApiError) {
+                if (e.code == "too_short") tr("Напиши чуть подробнее", "Write a few more words")
+                else if (e.status == 429) tr("Слишком часто — попробуй позже", "Too often — try later") else accountError(e)
+            } catch (e: Exception) {
+                tr("Нет связи с сервером", "Can't reach the server")
+            }
+            done(err)
+        }
+    }
+
     private fun accountError(e: ApiError) = when (e.code) {
         "invalid_credentials" -> tr("Неверная почта или пароль", "Wrong email or password")
         "email_taken" -> tr("Эта почта уже занята — войди с ней", "This email is taken — sign in with it")

@@ -67,6 +67,14 @@ class Sync(ctx: Context) {
         return json ?: JSONObject()
     }
 
+    /** A bug report or an idea to the creator; works without an account too. */
+    fun feedback(kind: String, text: String, log: String?) {
+        val b = JSONObject().put("kind", kind).put("text", text).put("version", BuildConfig.VERSION_NAME)
+            .put("device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}".take(80))
+        if (!log.isNullOrBlank()) b.put("log", log)
+        call("POST", "/v1/feedback", b, auth = signedIn)
+    }
+
     private fun refresh(): Boolean {
         val r = prefs.getString("refresh", null) ?: return false
         return try {

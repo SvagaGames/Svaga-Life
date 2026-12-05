@@ -25,9 +25,9 @@ import com.svaga.life.core.Content
 import com.svaga.life.core.Template
 
 @Composable
-fun SvField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+fun SvField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, lines: Int = 1) {
     OutlinedTextField(
-        value, onChange, modifier.fillMaxWidth(), label = { Text(label, fontFamily = BodyFont) }, singleLine = true,
+        value, onChange, modifier.fillMaxWidth(), label = { Text(label, fontFamily = BodyFont) }, singleLine = lines == 1, minLines = lines,
         shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Ink, unfocusedTextColor = Ink, focusedBorderColor = Cyan, unfocusedBorderColor = Line,

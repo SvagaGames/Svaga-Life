@@ -541,6 +541,8 @@ fun SettingsScreen(vm: Vm, onClose: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         ReminderSettings()
         Spacer(Modifier.height(24.dp))
+        FeedbackCard(vm)
+        Spacer(Modifier.height(24.dp))
         AboutCard(onPrivacy = { privacy = true })
         Spacer(Modifier.height(20.dp))
         PixelButton(tr("НАЧАТЬ ЗАНОВО", "START OVER"), { reset = true }, Modifier.fillMaxWidth(), color = Red, filled = false)
@@ -584,5 +586,43 @@ private fun ReminderSettings() {
                 listOf(9, 13, 19, 21).forEach { h -> Chip("$h:00", hour == h, { hour = h; Reminders.set(ctx, true, h) }) }
             }
         }
+    }
+}
+
+
+/** A bug report or an idea straight to the creator of Svaga Life. */
+@Composable
+fun FeedbackCard(vm: Vm) {
+    val ctx = LocalContext.current
+    var kind by remember { mutableStateOf("bug") }
+    var text by remember { mutableStateOf("") }
+    var withLog by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    Section(tr("ОШИБКА ИЛИ ИДЕЯ", "BUG OR IDEA"))
+    Card(Modifier.fillMaxWidth()) {
+        Small(tr("Нашёл ошибку или есть идея? Напиши — создатель читает каждое сообщение.", "Found a bug or have an idea? Write it — the creator reads every message."))
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("bug" to tr("Ошибка", "Bug"), "idea" to tr("Идея", "Idea"), "other" to tr("Другое", "Other")).forEach { (k, l) -> Chip(l, kind == k, { kind = k }) }
+        }
+        Spacer(Modifier.height(10.dp))
+        SvField(text, { text = it.take(3000) }, tr("Что случилось или что предлагаешь", "What happened or what you suggest"), lines = 4)
+        if (kind == "bug") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                androidx.compose.material3.Checkbox(withLog, { withLog = it })
+                Small(tr("Приложить отчёт о последнем сбое", "Attach the last crash report"))
+            }
+        }
+        msg?.let { Spacer(Modifier.height(6.dp)); Small(it) }
+        Spacer(Modifier.height(10.dp))
+        PixelButton(tr("ОТПРАВИТЬ", "SEND"), {
+            busy = true
+            vm.sendFeedback(kind, text.trim(), if (withLog && kind == "bug") CrashNote.read(ctx) else null) { err ->
+                busy = false
+                msg = err ?: tr("Спасибо! Сообщение отправлено.", "Thank you! The message is sent.")
+                if (err == null) text = ""
+            }
+        }, Modifier.fillMaxWidth(), enabled = !busy && text.trim().length >= 5)
     }
 }
