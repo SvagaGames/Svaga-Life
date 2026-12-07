@@ -85,6 +85,7 @@ fun App(vm: Vm = viewModel()) {
             var yearOpen by rememberSaveable { mutableStateOf(false) }
             var book by rememberSaveable { mutableStateOf(false) }
             var skills by rememberSaveable { mutableStateOf(false) }
+            var stepsOpen by rememberSaveable { mutableStateOf(false) }
             when {
                 focus -> FocusScreen(vm) { focus = false }
                 settings -> SettingsScreen(vm) { settings = false }
@@ -92,11 +93,12 @@ fun App(vm: Vm = viewModel()) {
                 yearOpen -> YearScreen(vm) { yearOpen = false }
                 book -> StoryBookScreen(vm) { book = false }
                 skills -> SkillsScreen(vm) { skills = false }
+                stepsOpen -> StepsScreen(vm) { stepsOpen = false }
                 else -> Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f)) {
                         when (tab) {
                             Tab.DAY -> DayScreen(vm, onFocus = { focus = true })
-                            Tab.HERO -> HeroScreen(vm, onSettings = { settings = true }, onChronicle = { chronicle = true }, onYear = { yearOpen = true }, onSkills = { skills = true })
+                            Tab.HERO -> HeroScreen(vm, onSettings = { settings = true }, onChronicle = { chronicle = true }, onYear = { yearOpen = true }, onSkills = { skills = true }, onSteps = { stepsOpen = true })
                             Tab.BOSSES -> BossesScreen(vm)
                             Tab.MAP -> MapScreen(vm, onBook = { book = true })
                             Tab.HOME -> HomeScreen(vm)
