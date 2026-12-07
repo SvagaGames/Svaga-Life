@@ -22,6 +22,8 @@ import com.svaga.life.core.Ritual
 import com.svaga.life.core.Rules
 import com.svaga.life.core.Source
 import com.svaga.life.core.Stat
+import com.svaga.life.core.ChallengeStatus
+import com.svaga.life.core.StepChallenges
 import com.svaga.life.core.Template
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -452,7 +454,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         today = LocalDate.now()
         if (scene == null && state.hero != null) scene = com.svaga.life.core.Story.returnScene(state, today) ?: com.svaga.life.core.Story.next(state, today)
         viewModelScope.launch { reloadIfWidgetChanged() }
-        syncHealth()
+        ()
         syncNow(loadFriends = true)
     }
 
@@ -566,10 +568,44 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 steps = st
                 sleepMinutes = sl
                 autoComplete(st, sl)
+                var next = state
+                val prevSteps = next.dailySteps[today] ?: 0
+                val mergedSteps = maxOf(prevSteps, st.toInt())
+                if (mergedSteps != prevSteps) {
+                    next = next.copy(dailySteps = next.dailySteps + (today to mergedSteps))
+                }
+                for (def in StepChallenges.REGISTRY) {
+                    if (def.id in next.joinedChallenges && def.id !in next.claimedChallenges) {
+                        val view = StepChallenges.evaluate(def, today, true, next.dailySteps, next.claimedChallenges)
+                        if (view.status == ChallengeStatus.COMPLETED) {
+                            next = next.copy(
+                                chests = next.chests + 1,
+                                claimedChallenges = next.claimedChallenges + def.id,
+                                granted = next.granted + def.id
+                            )
+                        }
+                    }
+                }
+                if (next != state) commit(next)
             } catch (e: Exception) {
                 // Health Connect can throw when it updates or the permission is revoked mid-way; try again next time
             }
         }
+    }
+
+    fun joinOrLeaveChallenge(id: String) {
+        val next = if (id in state.joinedChallenges) {
+            if (id in state.claimedChallenges) return
+            state.copy(joinedChallenges = state.joinedChallenges - id)
+        } else {
+            val activeJoined = StepChallenges.REGISTRY.count { def ->
+                def.id in state.joinedChallenges &&
+                    StepChallenges.evaluate(def, today, true, state.dailySteps, state.claimedChallenges).status == ChallengeStatus.ACTIVE
+            }
+            if (activeJoined >= StepChallenges.maxActiveSlots(state.claimedChallenges.size)) return
+            state.copy(joinedChallenges = state.joinedChallenges + id)
+        }
+        commit(next)
     }
 
     fun onHealthPermissions(granted: Set<String>) {
