@@ -98,6 +98,9 @@ class Store(ctx: Context) {
                     .put("best", v.bestDays).put("slips", v.slips).put("archived", v.archived)
             }))
             put("skills", JSONObject().apply { s.skills.forEach { (k, v) -> put(k, v) } })
+            put("dailySteps", JSONObject().apply { s.dailySteps.forEach { (d, n) -> put(d.toString(), n) } })
+            put("joinedChallenges", JSONArray(s.joinedChallenges.toList()))
+            put("claimedChallenges", JSONArray(s.claimedChallenges.toList()))
             s.travel?.let { t -> put("travel", JSONObject().put("land", t.land).put("at", t.startedAt).put("need", t.need)) }
         }
 
@@ -159,6 +162,9 @@ class Store(ctx: Context) {
                 },
                 skills = (o.optJSONObject("skills") ?: JSONObject()).let { k -> k.keys().asSequence().associateWith { k.getInt(it) } },
                 travel = o.optJSONObject("travel")?.let { com.svaga.life.core.Expedition(it.optInt("land"), it.optLong("at"), it.optInt("need", 5)) },
+                  dailySteps = (o.optJSONObject("dailySteps") ?: JSONObject()).let { ds -> ds.keys().asSequence().associate { LocalDate.parse(it) to ds.getInt(it) } },
+                joinedChallenges = arr("joinedChallenges").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() },
+                claimedChallenges = arr("claimedChallenges").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() },
             ).let { st ->
                 // saves from 0.1 have no chest counter: start it at the current level, so old levels don't pour out chests
                 st.copy(chestLevel = if (o.has("chestLevel")) o.getInt("chestLevel") else Rules.heroLevel(st).level)
