@@ -159,6 +159,9 @@ data class GameState(
     val skills: Map<String, Int> = emptyMap(),
     /** The expedition under way after the story (free travel through the six lands). */
     val travel: Expedition? = null,
+    val dailySteps: Map<LocalDate, Int> = emptyMap(),
+    val joinedChallenges: Set<String> = emptySet(),
+    val claimedChallenges: Set<String> = emptySet(),
 )
 
 /** A trip to one of the six lands: [need] deeds of the land's stat from [startedAt] on find the next place there. */
