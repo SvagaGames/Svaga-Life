@@ -23,9 +23,19 @@ object GameStateMerge {
         // generated different random event IDs for the same action while offline.
         val ritualDays = HashSet<Pair<String, java.time.LocalDate>>()
         val questDays = HashSet<Pair<String, java.time.LocalDate>>()
+        val oneTimeRewards = HashSet<RewardSignature>()
         for (event in events) {
             event.ritualId?.let { if (!ritualDays.add(it to event.day)) return null }
             event.questId?.let { if (!questDays.add(it to event.day)) return null }
+
+            // One-time automatic rewards (perfect day, party, chapter, Archive game, boss)
+            // may be claimed on both offline devices with different random event IDs.
+            // Their grant markers can be identical on both copies, so detect the duplicate
+            // by the immutable event payload rather than counting the reward twice.
+            if (event.source == Source.AUTO && event.ritualId == null && event.questId == null && event.amount == 0) {
+                val signature = RewardSignature(event.day, event.title, event.xp, event.gold, event.crit)
+                if (!oneTimeRewards.add(signature)) return null
+            }
         }
 
         val merged = local.copy(
@@ -40,6 +50,14 @@ object GameStateMerge {
 
         return merged
     }
+
+    private data class RewardSignature(
+        val day: java.time.LocalDate,
+        val title: String,
+        val xp: Map<Stat, Int>,
+        val gold: Int,
+        val crit: Boolean,
+    )
 
     private fun <T> mergeById(
         local: List<T>,
