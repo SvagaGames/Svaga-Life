@@ -66,6 +66,14 @@ class GameStateMergeTest {
         assertNull(GameStateMerge.merge(base().copy(events = listOf(local)), base().copy(events = listOf(remote))))
     }
 
+    @Test fun duplicateOneTimeRewardIsDetectedEvenIfDevicesClaimOnDifferentDates() {
+        val local = Event("local", day, 1, title = "Победа компании", source = Source.AUTO,
+            xp = emptyMap(), gold = 150)
+        val remote = Event("remote", day.plusDays(1), 2, title = "Победа компании", source = Source.AUTO,
+            xp = emptyMap(), gold = 150)
+        assertNull(GameStateMerge.merge(base().copy(events = listOf(local)), base().copy(events = listOf(remote))))
+    }
+
     @Test fun mutableGameStateDifferencesAreNotGuessed() {
         val local = base().copy(chests = 1)
         val remote = base().copy(chests = 2)
