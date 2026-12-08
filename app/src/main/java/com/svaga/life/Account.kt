@@ -209,13 +209,13 @@ private fun ConflictRecoverySection(vm: Vm) {
                     Small(tr("Ревизия облака: ${snapshot.serverRev}", "Cloud revision: ${snapshot.serverRev}"), color = Muted)
                     val localHero = snapshot.local.hero
                     Small(tr(
-                        "Локально: ${localHero?.name ?: "без героя"} · ур. ${Rules.heroLevel(snapshot.local).level}",
+                        "Локально: ${localHero?.name ?: "без героя"} · ур. ${com.svaga.life.core.Rules.heroLevel(snapshot.local).level}",
                         "Local: ${localHero?.name ?: "no hero"} · lv ${Rules.heroLevel(snapshot.local).level}",
                     ))
                     snapshot.cloud?.let { cloud ->
                         val cloudHero = cloud.hero
                         Small(tr(
-                            "Облако: ${cloudHero?.name ?: "без героя"} · ур. ${Rules.heroLevel(cloud).level}",
+                            "Облако: ${cloudHero?.name ?: "без героя"} · ур. ${com.svaga.life.core.Rules.heroLevel(cloud).level}",
                             "Cloud: ${cloudHero?.name ?: "no hero"} · lv ${Rules.heroLevel(cloud).level}",
                         ))
                     } ?: Small(tr("Облачная копия в снимке отсутствует.", "Cloud copy is not present in this snapshot."), color = Muted)
