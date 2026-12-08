@@ -200,7 +200,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     /** Changes are sent a few seconds after the last tap, so a burst of ticks is one request. */
     private fun schedulePush() {
-        if (!sync.signedIn) return
+        // A known conflict must not trigger a background retry after every local edit.
+        // The player can explicitly retry from the account screen after reviewing both saves.
+        if (!sync.signedIn || syncError == "sync_conflict") return
         pushJob?.cancel()
         pushJob = viewModelScope.launch {
             delay(4000)
