@@ -1,0 +1,84 @@
+package com.svaga.life.core
+
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class GameStateMergeTest {
+    private val day = LocalDate.of(2026, 12, 8)
+    private val hero = Hero("Hero", createdDay = day)
+
+    private fun event(id: String, ritual: String? = null, quest: String? = null, xp: Int = 10, gold: Int = 1) =
+        Event(id, day, id.hashCode().toLong(), ritualId = ritual, questId = quest, title = id,
+            source = Source.PHOTO, xp = if (xp == 0) emptyMap() else mapOf(Stat.INT to xp), gold = gold)
+
+    private fun base() = GameState(hero = hero)
+
+    @Test fun mergesIndependentAppendOnlyEventsAndPurchases() {
+        val local = base().copy(
+            events = listOf(event("local")),
+            purchases = listOf(Purchase("buy-local", "r1", "Reward 1", 1, 10)),
+            seenLevel = 2,
+        )
+        val remote = base().copy(
+            events = listOf(event("remote")),
+            purchases = listOf(Purchase("buy-remote", "r2", "Reward 2", 1, 20)),
+            seenLevel = 3,
+        )
+
+        val merged = GameStateMerge.merge(local, remote)!!
+
+        assertEquals(setOf("local", "remote"), merged.events.map { it.id }.toSet())
+        assertEquals(setOf("buy-local", "buy-remote"), merged.purchases.map { it.id }.toSet())
+        assertEquals(3, merged.seenLevel)
+    }
+
+    @Test fun identicalRecordsAreDeduplicated() {
+        val same = event("same")
+        val merged = GameStateMerge.merge(base().copy(events = listOf(same)), base().copy(events = listOf(same)))!!
+        assertEquals(listOf(same), merged.events)
+    }
+
+    @Test fun sameEventIdWithDifferentPayloadIsAConflict() {
+        val local = event("same", xp = 10)
+        val remote = event("same", xp = 20)
+        assertNull(GameStateMerge.merge(base().copy(events = listOf(local)), base().copy(events = listOf(remote))))
+    }
+
+    @Test fun duplicateRitualCompletionIsAConflictEvenWithDifferentIds() {
+        val local = event("local", ritual = "read")
+        val remote = event("remote", ritual = "read")
+        assertNull(GameStateMerge.merge(base().copy(events = listOf(local)), base().copy(events = listOf(remote))))
+    }
+
+    @Test fun duplicateQuestCompletionIsAConflictEvenWithDifferentIds() {
+        val local = event("local", quest = "daily")
+        val remote = event("remote", quest = "daily")
+        assertNull(GameStateMerge.merge(base().copy(events = listOf(local)), base().copy(events = listOf(remote))))
+    }
+
+    @Test fun mutableGameStateDifferencesAreNotGuessed() {
+        val local = base().copy(chests = 1)
+        val remote = base().copy(chests = 2)
+        assertNull(GameStateMerge.merge(local, remote))
+    }
+
+    @Test fun heroDifferencesAreNotGuessed() {
+        val local = base()
+        val remote = base().copy(hero = hero.copy(name = "Other"))
+        assertNull(GameStateMerge.merge(local, remote))
+    }
+
+    @Test fun mergeThatWouldCreateUnclaimedLevelChestIsRejected() {
+        val local = base().copy(events = listOf(event("a", xp = 60)))
+        val remote = base().copy(events = listOf(event("b", xp = 60)))
+        assertNull(GameStateMerge.merge(local, remote))
+    }
+
+    @Test fun mergeThatWouldOverspendGoldIsRejected() {
+        val local = base().copy(purchases = listOf(Purchase("a", "r1", "A", 5, 1)))
+        val remote = base().copy(purchases = listOf(Purchase("b", "r2", "B", 5, 2)))
+        assertNull(GameStateMerge.merge(local, remote))
+    }
+}
