@@ -140,6 +140,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
         private set
     var syncError by mutableStateOf<String?>(null)
         private set
+    var conflictSnapshots by mutableStateOf<List<ConflictSnapshot>>(emptyList())
+        private set
     var friends by mutableStateOf<List<Friend>>(emptyList())
         private set
     /** This season's leaderboard among friends (with me in it). */
@@ -260,6 +262,43 @@ class Vm(app: Application) : AndroidViewModel(app) {
     private fun adopt() {
         // Sync has already persisted and installed the accepted snapshot atomically.
         toast = tr("Герой загружен из Svaga ID", "Hero loaded from Svaga ID")
+    }
+
+    /** Loads locally preserved conflict pairs; this is read-only and never contacts the server. */
+    fun loadConflictSnapshots() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val snapshots = synchronized(Store.lock) { store.conflictSnapshots() }
+            withContext(Dispatchers.Main) { conflictSnapshots = snapshots }
+        }
+    }
+
+    /**
+     * Restores only the selected local snapshot. The current active save is first preserved
+     * as another recovery snapshot. No cloud write or automatic retry is triggered.
+     */
+    fun restoreConflictLocal(fileName: String) {
+        if (syncing) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                synchronized(stateLock) {
+                    synchronized(Store.lock) {
+                        store.saveConflictSnapshot(state, null)
+                        val restored = store.restoreConflictLocal(fileName)
+                        state = restored
+                        known = store.modified()
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    conflictSnapshots = store.conflictSnapshots()
+                    toast = tr("Локальная копия восстановлена. Облако не изменено.", "Local copy restored. Cloud save was not changed.")
+                }
+                DayWidget.refresh(getApplication())
+            }.onFailure { error ->
+                withContext(Dispatchers.Main) {
+                    toast = tr("Не удалось восстановить копию: ${error.message}", "Could not restore save: ${error.message}")
+                }
+            }
+        }
     }
 
     fun syncNow(loadFriends: Boolean = false) {
