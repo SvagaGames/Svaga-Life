@@ -157,7 +157,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 val local = state
                 val remote = withContext(Dispatchers.IO) {
                     sync.syncNow(local) {
-                        val durable = persistMerged(it)
+                        val durable = persistMerged(it, allowEmptyAdoption = local == GameState())
                         mergePersisted = true
                         durable
                     }
@@ -227,13 +227,13 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun persistMerged(candidate: GameState): GameState {
+    private fun persistMerged(candidate: GameState, allowEmptyAdoption: Boolean = false): GameState {
         // The player may keep using the app while the sync request is in flight. Merge the
         // candidate with the newest in-memory state before writing, never replace newer edits.
         val latest = state
         val durable = when {
             latest == candidate -> candidate
-            latest == GameState() -> candidate
+            latest == GameState() && allowEmptyAdoption -> candidate
             else -> com.svaga.life.core.GameStateMerge.merge(latest, candidate)
                 ?: throw ApiError(409, "sync_conflict", null)
         }
@@ -268,7 +268,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 val local = state
                 val remote = withContext(Dispatchers.IO) {
                     sync.syncNow(local) {
-                        val durable = persistMerged(it)
+                        val durable = persistMerged(it, allowEmptyAdoption = local == GameState())
                         mergePersisted = true
                         durable
                     }
@@ -319,7 +319,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         try {
             val remote = withContext(Dispatchers.IO) {
                 sync.afterSignIn(local) {
-                    val durable = persistMerged(it)
+                    val durable = persistMerged(it, allowEmptyAdoption = local == GameState())
                     mergePersisted = true
                     durable
                 }
