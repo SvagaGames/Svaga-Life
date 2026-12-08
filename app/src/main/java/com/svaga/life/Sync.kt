@@ -213,7 +213,7 @@ class Sync(ctx: Context) {
      */
     fun syncNow(local: GameState, persistMerged: (GameState) -> GameState): GameState? {
         if (!signedIn) return null
-        if (local == GameState()) return pullOnly()
+        if (local == GameState()) return pullOnly(persistMerged)
         return try {
             push(local, rev)
             null
@@ -223,12 +223,15 @@ class Sync(ctx: Context) {
         }
     }
 
-    private fun pullOnly(): GameState? {
+    private fun pullOnly(persistMerged: (GameState) -> GameState): GameState? {
         val o = call("GET", "/v1/life/state")
         val st = o.optJSONObject("state") ?: return null
+        val remote = runCatching { Store.decode(st) }.getOrNull()
+            ?: throw ApiError(409, "sync_conflict", o)
+        val durable = persistMerged(remote)
         rev = o.optInt("rev")
         lastSync = System.currentTimeMillis()
-        return runCatching { Store.decode(st) }.getOrNull()
+        return durable
     }
 
     private fun resolve(
