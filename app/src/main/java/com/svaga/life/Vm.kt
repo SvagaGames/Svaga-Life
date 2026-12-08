@@ -218,12 +218,18 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun persistMerged(remote: GameState) {
+    private fun persistMerged(candidate: GameState): GameState {
+        // The player may keep using the app while the sync request is in flight. Merge the
+        // candidate with the newest in-memory state before writing, never replace newer edits.
+        val latest = state
+        val durable = com.svaga.life.core.GameStateMerge.merge(latest, candidate)
+            ?: throw ApiError(409, "sync_conflict", null)
         synchronized(Store.lock) {
-            store.save(remote)
+            store.save(durable)
             known = store.modified()
         }
         DayWidget.refresh(getApplication())
+        return durable
     }
 
     private suspend fun reloadSavedState() {
