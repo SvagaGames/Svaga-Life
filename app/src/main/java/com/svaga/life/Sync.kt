@@ -235,13 +235,22 @@ class Sync(ctx: Context) {
         val st = server?.optJSONObject("state")
         val remote = st?.let { runCatching { Store.decode(it) }.getOrNull() }
         val serverRev = server?.optInt("rev") ?: 0
-        if (remote?.hero == null || (local.hero != null && Rules.heroXp(local) >= Rules.heroXp(remote))) {
-            push(local, serverRev, force = true)
+
+        // Never select a save by hero XP alone. Two saves can have equal XP but different
+        // rituals, purchases, challenge progress, claimed rewards or inventory. Replacing
+        // either copy here can silently destroy valid progress on the other device.
+        if (remote == null) {
+            throw ApiError(409, "sync_conflict", server)
+        }
+        if (local == remote) {
+            rev = serverRev
+            lastSync = System.currentTimeMillis()
             return null
         }
-        rev = serverRev
-        lastSync = System.currentTimeMillis()
-        return remote
+
+        // Keep both copies untouched until a field-aware merge/recovery flow is available.
+        // In particular, do not force-push the local save or automatically adopt the cloud save.
+        throw ApiError(409, "sync_conflict", server)
     }
 
     /** First sign-in on this phone: whichever hero has more experience stays, the other one is replaced. */
