@@ -643,7 +643,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
             3 -> tr("Звёздная библиотека сияет. В награду — сундук.", "The Star Library shines. A chest is yours.")
             4 -> tr("Тихая роща уснула спокойным сном. В награду — сундук.", "The Quiet Grove sleeps peacefully. A chest is yours.")
             5 -> tr("Карусели Ярмарочного города снова крутятся. В награду — сундук.", "Fair Town's carousels spin again. A chest is yours.")
-            else -> tr("Сердце Тумана найдено. Шесть земель свободны!", "The heart of the Fog is found. All six lands are free!")
+            6 -> tr("Сердце Тумана найдено. Шесть земель свободны!", "The heart of the Fog is found. All six lands are free!")
+            else -> tr("Ярило проснулся! Венец Ярилы — твой.", "Yarilo is awake! Yarilo's Crown is yours.")
         },
     )
 
@@ -755,6 +756,35 @@ class Vm(app: Application) : AndroidViewModel(app) {
         newPet = r.second
     }
 
+    fun hatchRareEgg(name: String) {
+        val r = com.svaga.life.core.Home.hatchRare(state, (Math.random() * 1_000_000).toInt(), newId(), System.currentTimeMillis(), name) ?: return
+        commit(r.first)
+        newPet = r.second
+    }
+
+    // ---------------- newcomer week and the season track ----------------
+
+    private fun prizeText(p: com.svaga.life.core.Prize) = listOfNotNull(
+        if (p.gold > 0) "+${p.gold} 🪙" else null,
+        if (p.chests > 0) "🎁×${p.chests}" else null,
+        if (p.eggs > 0) "🥚×${p.eggs}" else null,
+        if (p.rareEggs > 0) tr("🌟 звёздное яйцо", "🌟 starry egg") else null,
+    ).joinToString(" · ")
+
+    fun claimNewbie(day: Int) {
+        val g = com.svaga.life.core.Newbie.GOALS.firstOrNull { it.day == day } ?: return
+        val next = com.svaga.life.core.Newbie.claim(state, today, day, System.currentTimeMillis(), newId(), tr("Неделя новичка: день $day", "Newcomer week: day $day")) ?: return
+        commit(next)
+        toast = tr("🐣 День $day пройден! ", "🐣 Day $day done! ") + prizeText(g.prize)
+    }
+
+    fun claimSeasonMark(i: Int) {
+        val m = com.svaga.life.core.SeasonTrack.MARKS.getOrNull(i) ?: return
+        val next = com.svaga.life.core.SeasonTrack.claim(state, today, i, System.currentTimeMillis(), newId(), tr("Сезон: ступень ${i + 1}", "Season: step ${i + 1}")) ?: return
+        commit(next)
+        toast = tr("🏆 Ступень сезона ${i + 1}! ", "🏆 Season step ${i + 1}! ") + prizeText(m.prize)
+    }
+
     fun setActivePet(id: String) = commit(com.svaga.life.core.Home.setActive(state, id))
 
     // ---------------- skill tree ----------------
@@ -783,6 +813,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
         val extra = listOfNotNull(
             if (e.chests > 0) "🎁×${e.chests}" else null,
             if (e.eggs > 0) "🥚×${e.eggs}" else null,
+            if (e.rareEggs > 0) "🌟🥚" else null,
+            com.svaga.life.core.Content.eventItem(e.item)?.let { "✨ " + it.name.get(RU) },
             if (e.gold > 0) "+${e.gold} 🪙" else null,
             if (e.xp > 0) "+${e.xp} ${tr("опыта", "XP")}" else null,
         ).joinToString(" · ")
@@ -857,5 +889,6 @@ fun chapterTitle(n: Int) = when (n) {
     3 -> tr("Свет знаний", "Light of Knowledge")
     4 -> tr("Тишина", "Silence")
     5 -> tr("Ярмарка", "The Fair")
-    else -> tr("Сердце Тумана", "Heart of the Fog")
+    6 -> tr("Сердце Тумана", "Heart of the Fog")
+    else -> tr("Тридевятое царство", "The Thrice-Nine Kingdom")
 }

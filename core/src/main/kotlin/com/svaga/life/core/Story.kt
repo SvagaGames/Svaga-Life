@@ -18,6 +18,11 @@ enum class Speaker(val code: String, val emoji: String, val title: Text2) {
     MIRA("mira", "🎪", Text2("Мира-зазывала", "Mira the Barker")),
     ISKRA("iskra", "⚙️", Text2("Механик Искра", "Iskra the Mechanic")),
     DRAGON("dragon", "🐉", Text2("Дракон Прокрастинации", "Dragon of Procrastination")),
+    YAGA("yaga", "🧹", Text2("Баба-Яга", "Baba Yaga")),
+    LESHY("leshy", "🌲", Text2("Леший", "The Leshy")),
+    FIREBIRD("firebird", "🪶", Text2("Жар-птица", "The Firebird")),
+    MARENA("marena", "🥶", Text2("Марена-Зима", "Marena the Winter")),
+    YARILO("yarilo", "🌞", Text2("Ярило", "Yarilo")),
 }
 
 data class Line(val who: Speaker, val text: Text2)
@@ -209,6 +214,36 @@ object Story {
             l(S, "И каждый раз ты будешь знать, что делать. Одно дело. Потом ещё одно. А я буду рядом. Всегда.", "And every time you'll know what to do. One deed. Then another. And I'll be right here. Always."),
             l(S, "…Хм. А это что там, за краем карты? Огонёк? Ладно. Это история на потом. На хорошее «потом».", "…Hm. What's that beyond the edge of the map? A light? Never mind. That's a story for later. A good kind of \"later\"."),
         )) { s, _ -> "chapter6" in s.granted },
+
+        Scene("ch7_tease", Text2("Огонёк за краем карты", "A light beyond the map"), 7, listOf(
+            l(S, "{name}, помнишь огонёк за краем карты? Я сбегал посмотреть. Это перо! Горячее, как уголёк.", "{name}, remember the light beyond the map? I ran to look. It's a feather! Hot as an ember."),
+            l(Speaker.MOH, "Перо Жар-птицы. Она живёт в Тридевятом царстве. Но туда не пройти, пока лежит снег: дорогу сторожит Марена-Зима.", "A Firebird feather. She lives in the Thrice-Nine Kingdom. But you can't get there while the snow lies: Marena the Winter guards the road."),
+            l(S, "Значит, ждём весны. Двадцатого марта, на Весеннее пробуждение, пойдём. А пока — копи силы!", "Then we wait for spring. On the twentieth of March, at Spring Awakening, we go. Until then — gather your strength!"),
+        )) { s, d -> "chapter6" in s.granted && d.isBefore(Rules.CHAPTER7_OPENS) },
+
+        Scene("ch7_intro", Text2("Глава 7. Тридевятое царство", "Chapter 7. The Thrice-Nine Kingdom"), 7, listOf(
+            l(S, "Снег осел, ручьи звенят! Сегодня Весеннее пробуждение, {name}. Дорога за край карты открыта!", "The snow is sinking, the streams are ringing! It's Spring Awakening, {name}. The road beyond the map is open!"),
+            l(Speaker.LESHY, "Стой, кто идёт по моему лесу? Ау-у… Тропинки тут путаются у тех, кто ходит без дела.", "Halt, who walks in my forest? Ah-oo… Paths get tangled here for those who walk without purpose."),
+            l(H, "Я ищу Жар-птицу. Её перо прилетело к нам.", "I'm looking for the Firebird. Her feather flew to us."),
+            l(Speaker.LESHY, "Хе. Жар-птица в плену у Марены. Зима не хочет уходить и держит Ярило-солнце в ледяной клетке.", "Heh. The Firebird is Marena's prisoner. Winter doesn't want to leave and keeps Yarilo the sun in an icy cage."),
+            l(Speaker.LESHY, "Иди к избушке на курьих ножках. Только не спорь с хозяйкой — она добрая, хоть и ворчит.", "Go to the hut on chicken legs. Just don't argue with its mistress — she's kind, though she grumbles."),
+        )) { s, d -> Rules.chapterOpen(7, s, d) },
+
+        Scene("ch7_yaga", Text2("Избушка на курьих ножках", "The hut on chicken legs"), 7, listOf(
+            l(Speaker.YAGA, "Фу-фу, человечьим духом пахнет… Да не пугайся, я просто так говорю. Чаю будешь?", "Fee-fo, I smell a human… Oh, don't be scared, it's just a saying. Tea?"),
+            l(Speaker.YAGA, "Марену мечом не возьмёшь. Зима сильна там, где всё замерло. А где жизнь кипит — там она тает.", "You can't take Marena with a sword. Winter is strong where everything stands still. Where life bubbles, it melts."),
+            l(Speaker.YAGA, "Все шесть сторон жизни должны зазвенеть разом: и сила, и ум, и дух, и дружба. Тогда клетка треснет.", "All six sides of life must ring at once: strength, mind, spirit and friendship. Then the cage will crack."),
+            l(S, "Как в шести землях, только всё вместе. Мы справимся, {name}!", "Like the six lands, but all together. We can do it, {name}!"),
+        )) { s, _ -> "scene:ch7_intro" in s.granted && Rules.chapter7(s).count { it.done } >= 2 },
+
+        Scene("ch7_end", Text2("Глава 7. Ярило проснулся", "Chapter 7. Yarilo awakens"), 7, listOf(
+            l(Speaker.MARENA, "Что это за звон?! Кругом капель, ручьи… Мне холодно от вашего тепла!", "What's that ringing?! Thaw all around, streams… Your warmth makes me cold!"),
+            l(H, "Это дела. Каждый день по чуть-чуть. Твоя клетка не выдержала.", "Those are deeds. A little every day. Your cage couldn't hold."),
+            l(Speaker.FIREBIRD, "Свобода! Спасибо, {name}. Моё перо пусть останется у тебя — оно греет того, кто не сдаётся.", "Freedom! Thank you, {name}. Keep my feather — it warms those who don't give up."),
+            l(Speaker.YARILO, "Долго я спал во льду. Держи мой венец, герой. Пусть в твоём году всегда будет весна.", "I slept long in the ice. Take my crown, hero. May there always be spring in your year."),
+            l(Speaker.MARENA, "…я вернусь в декабре. Как всегда. Но… может, тогда ты угостишь меня чаем?", "…I'll come back in December. As always. But… maybe you'll pour me some tea then?"),
+            l(S, "Видишь, {name}? Даже зима — не враг. Просто у всего своё время. Пойдём дальше — Тридевятое царство большое!", "See, {name}? Even winter isn't an enemy. Everything just has its time. Let's go on — the Thrice-Nine Kingdom is big!"),
+        )) { s, _ -> "chapter7" in s.granted },
 
         Scene("first_pet", Text2("Новый друг", "A new friend"), 0, listOf(
             l(S, "Ой-ой, кто это у нас вылупился?! Привет, малыш!", "Oh my, who just hatched?! Hello, little one!"),

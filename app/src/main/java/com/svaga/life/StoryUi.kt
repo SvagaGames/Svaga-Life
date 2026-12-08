@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 private val LAND_NAMES = listOf(
     "Пролог" to "Prologue", "Кузничные горы" to "Forge Mountains", "Ветреные степи" to "Windy Steppes",
     "Звёздная библиотека" to "Star Library", "Тихая роща" to "Quiet Grove", "Ярмарочный город" to "Fair Town", "Мастерские Туле" to "Workshops of Thule",
+    "Тридевятое царство" to "The Thrice-Nine Kingdom",
 )
 
 private fun speakerColor(sp: Speaker) = when (sp) {
@@ -50,6 +51,11 @@ private fun speakerColor(sp: Speaker) = when (sp) {
     Speaker.MIRA -> Color(0xFFFF7EC8)
     Speaker.ISKRA -> Gold
     Speaker.DRAGON -> Red
+    Speaker.YAGA -> Color(0xFFB98B5A)
+    Speaker.LESHY -> Color(0xFF4CAF50)
+    Speaker.FIREBIRD -> Color(0xFFFF6A1A)
+    Speaker.MARENA -> Color(0xFF9FDBFF)
+    Speaker.YARILO -> Color(0xFFFFD36A)
 }
 
 /** Dialogue over the game: portrait, name, text that types itself; a tap shows the rest or goes on. */

@@ -66,6 +66,21 @@ object Home {
         return next to p
     }
 
+    /** A starry egg: always a pet you don't have yet (if any are left), born already a Youngster. */
+    fun hatchRare(s: GameState, roll: Int, id: String, now: Long, name: String? = null): Pair<GameState, Pet>? {
+        if (s.rareEggs <= 0) return null
+        val missing = PETS.filter { k -> s.pets.none { it.kind == k.code } }
+        if (missing.isEmpty()) {
+            // everyone is home already: the starry egg makes a pet grow a lot instead
+            val had = s.pets[Math.floorMod(roll, s.pets.size)]
+            val boosted = had.copy(bonusDeeds = had.bonusDeeds + 50)
+            return s.copy(rareEggs = s.rareEggs - 1, pets = s.pets.map { if (it.id == had.id) boosted else it }) to boosted
+        }
+        val k = missing[Math.floorMod(roll, missing.size)]
+        val p = Pet(id, k.code, name?.takeIf { it.isNotBlank() } ?: k.name.ru, now, deeds(s), bonusDeeds = STAGES[1].from)
+        return s.copy(rareEggs = s.rareEggs - 1, pets = s.pets + p, activePet = s.activePet ?: p.id) to p
+    }
+
     fun setActive(s: GameState, petId: String): GameState = if (s.pets.any { it.id == petId }) s.copy(activePet = petId) else s
 
     fun rename(s: GameState, petId: String, name: String): GameState =

@@ -38,6 +38,7 @@ fun HomeScreen(vm: Vm) {
     val gold = Rules.gold(s)
     var removing by remember { mutableStateOf<String?>(null) }
     var hatching by remember { mutableStateOf(false) }
+    var hatchingRare by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             H1(tr("ДОМ", "HOME"), Modifier.weight(1f))
@@ -120,6 +121,21 @@ fun HomeScreen(vm: Vm) {
                     PixelButton(tr("ЯЙЦО · 🪙${Home.EGG_PRICE}", "EGG · 🪙${Home.EGG_PRICE}"), { vm.buyEgg() }, Modifier.weight(1f), color = Muted, filled = false, enabled = gold >= Home.EGG_PRICE)
                 }
             }
+            if (s.rareEggs > 0) {
+                Spacer(Modifier.height(8.dp))
+                Card(Modifier.fillMaxWidth(), border = Gold, padding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("🌟", fontSize = 32.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Body(tr("Звёздных яиц: ${s.rareEggs}", "Starry eggs: ${s.rareEggs}"), weight = FontWeight.SemiBold, color = Gold)
+                            Small(tr("Вылупится тот, кого у тебя ещё нет, — и сразу подростком.", "Hatches a pet you don't have yet, already a youngster."))
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    PixelButton(tr("ВЫСИДЕТЬ ЗВЁЗДНОЕ", "HATCH STARRY"), { hatchingRare = true }, Modifier.fillMaxWidth(), color = Gold)
+                }
+            }
             Spacer(Modifier.height(8.dp))
             if (s.pets.isEmpty()) Small(tr("Питомец растёт вместе с тобой: каждое дело — его шаг. Спутник даёт бонус к своей характеристике.", "A pet grows with you: every deed is its step. Your companion boosts its stat."), Modifier.padding(4.dp))
             s.pets.forEach { p -> PetCard(vm, p) }
@@ -160,6 +176,7 @@ fun HomeScreen(vm: Vm) {
         )
     }
     if (hatching) HatchDialog(vm) { hatching = false }
+    if (hatchingRare) HatchDialog(vm, rare = true) { hatchingRare = false }
     vm.newPet?.let { NewPetDialog(it, vm) { vm.newPet = null } }
 }
 
@@ -228,7 +245,7 @@ private fun PetCard(vm: Vm, p: Pet) {
 }
 
 @Composable
-private fun HatchDialog(vm: Vm, onClose: () -> Unit) {
+private fun HatchDialog(vm: Vm, rare: Boolean = false, onClose: () -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onClose,
@@ -236,12 +253,15 @@ private fun HatchDialog(vm: Vm, onClose: () -> Unit) {
         title = { Text(tr("Высидеть яйцо", "Hatch an egg"), color = Ink) },
         text = {
             Column {
-                Small(tr("Кто вылупится — сюрприз. Если такой питомец уже есть, он подрастёт на 15 дел.", "Who hatches is a surprise. If you already have that pet, it grows by 15 deeds instead."))
+                Small(
+                    if (rare) tr("Звёздное яйцо: питомец, которого у тебя ещё нет. Если есть все — любимец подрастёт на 50 дел.", "A starry egg: a pet you don't have yet. If you have them all, one grows by 50 deeds.")
+                    else tr("Кто вылупится — сюрприз. Если такой питомец уже есть, он подрастёт на 15 дел.", "Who hatches is a surprise. If you already have that pet, it grows by 15 deeds instead."),
+                )
                 Spacer(Modifier.height(10.dp))
                 SvField(name, { name = it.take(20) }, tr("Имя (можно потом)", "Name (optional)"))
             }
         },
-        confirmButton = { TextButton({ vm.hatchEgg(name); onClose() }) { Text(tr("Высидеть!", "Hatch!"), color = Gold) } },
+        confirmButton = { TextButton({ if (rare) vm.hatchRareEgg(name) else vm.hatchEgg(name); onClose() }) { Text(tr("Высидеть!", "Hatch!"), color = Gold) } },
         dismissButton = { TextButton(onClose) { Text(tr("Отмена", "Cancel"), color = Muted) } },
     )
 }

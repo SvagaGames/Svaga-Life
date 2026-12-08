@@ -55,7 +55,9 @@ object Reminders {
         if (s.hero == null) return
         val today = LocalDate.now()
         val left = s.rituals.filter { !it.archived && !Rules.doneOn(s, it.id, today) }
-        if (left.isEmpty() || !canNotify(ctx)) return
+        // in the first week, a newcomer's goal that is not taken yet is worth a nudge too
+        val newbie = com.svaga.life.core.Newbie.current(s, today)?.takeIf { !com.svaga.life.core.Newbie.ready(s, today, it) }
+        if ((left.isEmpty() && newbie == null) || !canNotify(ctx)) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("Ритуалы", "Rituals"), NotificationManager.IMPORTANCE_DEFAULT))
@@ -68,7 +70,8 @@ object Reminders {
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(tr("Свага ждёт тебя 🦊", "Svaga is waiting 🦊"))
             .setContentText(
-                tr("Осталось ритуалов: ${left.size}. ", "Rituals left: ${left.size}. ") +
+                if (newbie != null) tr("🐣 День ${newbie.day} недели новичка: награда ждёт — ", "🐣 Newcomer day ${newbie.day}: a reward is waiting — ") + prizeLine(newbie.prize)
+                else tr("Осталось ритуалов: ${left.size}. ", "Rituals left: ${left.size}. ") +
                     left.take(3).joinToString(", ") { it.emoji + " " + it.title },
             )
             .setContentIntent(open)

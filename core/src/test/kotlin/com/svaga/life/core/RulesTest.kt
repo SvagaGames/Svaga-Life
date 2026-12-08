@@ -506,4 +506,48 @@ class RulesTest {
         assertTrue(done.state.travel == null)
         assertEquals(8, Travel.need(done.state, 0))
     }
+
+    @Test fun newbieWeekGivesClearRewards() {
+        var s = base()
+        assertEquals(1, Newbie.current(s, d0)!!.day)
+        s = Rules.completeRitual(s, read, d0, Source.MANUAL, 0, id()).state
+        val g = Rules.gold(s)
+        s = Newbie.claim(s, d0, 1, 1L, id(), "Новичок")!!
+        assertEquals(g + 50, Rules.gold(s))
+        assertNull(Newbie.claim(s, d0, 1, 1L, id(), "Новичок"))
+        // day 2 is not open on day 1
+        assertNull(Newbie.current(s, d0))
+        assertEquals(2, Newbie.current(s, d0.plusDays(1))!!.day)
+        assertNull(Newbie.current(s, d0.plusDays(20)))
+    }
+
+    @Test fun seasonTrackOpensByXp() {
+        val big = Event("x", d0, 1L, ritualId = "r1", title = "x", source = Source.AUTO, xp = mapOf(Stat.INT to 1600), gold = 0)
+        val s = base().copy(events = listOf(big))
+        assertEquals(2, SeasonTrack.reached(s, d0))
+        val a = SeasonTrack.claim(s, d0, 1, 1L, id(), "Сезон")!!
+        assertEquals(1, a.chests)
+        assertNull(SeasonTrack.claim(a, d0, 1, 1L, id(), "Сезон"))
+        assertNull(SeasonTrack.claim(a, d0, 2, 1L, id(), "Сезон"))
+    }
+
+    @Test fun chapterSevenWaitsForSpring() {
+        val s = base().copy(granted = (1..6).map { "chapter$it" }.toSet())
+        assertTrue(!Rules.chapterOpen(7, s, LocalDate.of(2027, 3, 19)))
+        assertTrue(Rules.chapterOpen(7, s, LocalDate.of(2027, 3, 20)))
+        assertEquals("ch7_tease", Story.next(s.copy(granted = s.granted + Story.SCENES.map { "scene:" + it.code }.filter { it != "scene:ch7_tease" }), LocalDate.of(2027, 1, 5))?.code)
+    }
+
+    @Test fun starryEggGivesANewPet() {
+        val s = base().copy(rareEggs = 1, pets = listOf(Pet("p1", "dragon", "Д", 0L, 0)))
+        val (next, p) = Home.hatchRare(s, 0, "p2", 1L)!!
+        assertNotEquals("dragon", p.kind)
+        assertEquals(0, next.rareEggs)
+        assertEquals("Подросток", Home.stage(next, p).name.ru)
+    }
+
+    @Test fun bonusesAreCapped() {
+        val xp = Rules.spread(100, listOf(Stat.STR), Source.AUTO, 1.0, HeroClass.WARRIOR, mapOf(Stat.STR to 200))
+        assertEquals(180, xp[Stat.STR])
+    }
 }

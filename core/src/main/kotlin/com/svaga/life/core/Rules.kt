@@ -104,10 +104,26 @@ object Rules {
         if (stats.isEmpty()) return emptyMap()
         val each = base * source.share * multiplier / stats.size
         return stats.distinct().associateWith { st ->
-            val k = (if (cls?.boosts(st) == true) 1 + CLASS_BONUS else 1.0) + (gear[st] ?: 0) / 100.0
-            (each * k).roundToInt().coerceAtLeast(1)
+            val pct = (if (cls?.boosts(st) == true) (CLASS_BONUS * 100).roundToInt() else 0) + (gear[st] ?: 0)
+            (each * (1 + pct.coerceAtMost(MAX_BONUS) / 100.0)).roundToInt().coerceAtLeast(1)
         }
     }
+
+    /** All experience bonuses together are capped, so gear, pets and skills can't run away from the deeds themselves. */
+    const val MAX_BONUS = 80
+
+    /** Where a stat's bonus comes from, in percent: class, gear, skills, pet, home. The total is capped at [MAX_BONUS]. */
+    fun bonusParts(s: GameState, st: Stat): List<Pair<String, Int>> {
+        val gear = gearBonus(s)[st] ?: 0
+        val skills = Skills.xpBonus(s)[st] ?: 0
+        val all = Home.bonus(s)[st] ?: 0
+        val cls = if (s.hero?.heroClass?.boosts(st) == true) (CLASS_BONUS * 100).roundToInt() else 0
+        val pet = Home.active(s)?.let { p -> if (Home.kind(p.kind).stat == st) Home.stage(s, p).bonus.let { b -> if ("petbed" in s.furniture) b * 3 / 2 else b } else 0 } ?: 0
+        val home = (all - gear - skills - pet).coerceAtLeast(0)
+        return listOf("class" to cls, "gear" to gear, "skills" to skills, "pet" to pet, "home" to home).filter { it.second > 0 }
+    }
+
+    fun totalBonus(s: GameState, st: Stat): Int = bonusParts(s, st).sumOf { it.second }.coerceAtMost(MAX_BONUS)
 
     /** Percent bonus per stat from worn gear. */
     fun gearBonus(s: GameState): Map<Stat, Int> {
@@ -398,6 +414,17 @@ object Rules {
         Step("level18", heroLevel(s).level >= 18),
     )
 
+    /** Chapter 7 "The Thrice-Nine Kingdom" (Slavic myths, all stats): opens with Spring Awakening, 20 March 2027. */
+    val CHAPTER7_OPENS: LocalDate = LocalDate.of(2027, 3, 20)
+
+    fun chapter7(s: GameState): List<Step> = listOf(
+        Step("all6", statLevels(s).values.all { it.level >= 6 }),
+        Step("streak14", longestStreak(s) >= 14),
+        Step("events10", Events.claimedCount(s) >= 10),
+        Step("spring10", s.events.count { (it.ritualId != null || it.questId != null) && !it.day.isBefore(CHAPTER7_OPENS) && it.day.monthValue in 3..5 } >= 10),
+        Step("level22", heroLevel(s).level >= 22),
+    )
+
     fun chapter(n: Int, s: GameState): List<Step> = when (n) {
         1 -> chapter1(s)
         2 -> chapter2(s)
@@ -405,27 +432,32 @@ object Rules {
         4 -> chapter4(s)
         5 -> chapter5(s)
         6 -> chapter6(s)
+        7 -> chapter7(s)
         else -> emptyList()
     }
 
-    const val CHAPTERS = 6
-    fun chapterXp(n: Int) = when (n) { 1 -> CHAPTER1_XP; 2 -> 1500; 3 -> 2000; 4 -> 2500; 5 -> 3000; else -> 4000 }
+    const val CHAPTERS = 7
+    fun chapterXp(n: Int) = when (n) { 1 -> CHAPTER1_XP; 2 -> 1500; 3 -> 2000; 4 -> 2500; 5 -> 3000; 6 -> 4000; else -> 4500 }
     fun chapterGold(n: Int) = 100 + n * 100
 
     /** A chapter opens when the one before it is claimed. */
-    fun chapterOpen(n: Int, s: GameState) = n == 1 || "chapter${n - 1}" in s.granted
+    fun chapterOpen(n: Int, s: GameState, day: LocalDate = LocalDate.now()) =
+        (n == 1 || "chapter${n - 1}" in s.granted) && (n != 7 || !day.isBefore(CHAPTER7_OPENS))
 
     fun claimChapter(n: Int, s: GameState, day: LocalDate, now: Long, id: String, title: String): Done {
         val lvl = heroLevel(s).level
         val code = "chapter$n"
         if (code in s.granted) return Done(s, null, lvl, lvl, Refusal.ALREADY_DONE)
-        if (!chapterOpen(n, s) || !chapter(n, s).all { it.done }) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
+        if (!chapterOpen(n, s, day) || !chapter(n, s).all { it.done }) return Done(s, null, lvl, lvl, Refusal.NOT_REACHED)
         val each = chapterXp(n) / Stat.entries.size
         val e = Event(id, day, now, title = title, source = Source.AUTO, xp = Stat.entries.associateWith { each }, gold = chapterGold(n))
         val d = record(s, e)
         // chapters after the first also give a chest
         val extra = if (n > 1) 1 else 0
-        return d.copy(state = d.state.copy(granted = d.state.granted + code, chests = d.state.chests + extra))
+        var next = d.state.copy(granted = d.state.granted + code, chests = d.state.chests + extra)
+        // the end of the Slavic chapter crowns the hero with Yarilo's wreath
+        if (n == 7) Content.eventItem(116)?.let { it -> next = next.copy(items = next.items + Item("$id-crown", it.slot, it.rarity, it.stat, it.base)) }
+        return d.copy(state = next)
     }
 
     /** Heroes born before spring 2027 (the first season, launch on 1 December 2026) are Founders. */
@@ -487,6 +519,9 @@ object Rules {
                 "silent" -> "chapter4" in s.granted
                 "fair_soul" -> "chapter5" in s.granted
                 "fogbreaker" -> "chapter6" in s.granted
+                "spring_herald" -> "chapter7" in s.granted
+                "first_week" -> Newbie.done(s)
+                "lucky_find" -> s.items.count { Content.eventItem(it.base) != null } >= 3
                 "balanced" -> statLevels(s).values.all { it.level >= 5 }
                 "hero10" -> heroLevel(s).level >= 10
                 "unbending" -> "unbending" in s.granted

@@ -43,6 +43,15 @@ import com.svaga.life.core.Stat
 import kotlinx.coroutines.delay
 import java.time.format.DateTimeFormatter
 
+fun classLook(c: HeroClass) = when (c) {
+    HeroClass.WARRIOR -> tr("+20% опыта · красный плащ", "+20% XP · a red cape")
+    HeroClass.SAGE -> tr("+20% опыта · остроконечная шляпа", "+20% XP · a pointed hat")
+    HeroClass.MASTER -> tr("+20% опыта · пояс с инструментами", "+20% XP · a tool belt")
+    HeroClass.BARD -> tr("+20% опыта · перо на голове", "+20% XP · a feather")
+    HeroClass.WANDERER -> tr("+20% опыта · скатка за спиной", "+20% XP · a bedroll")
+    HeroClass.KEEPER -> tr("+20% опыта · сияние над головой", "+20% XP · a halo")
+}
+
 fun className(c: HeroClass) = when (c) {
     HeroClass.WARRIOR -> tr("Воин", "Warrior")
     HeroClass.SAGE -> tr("Мудрец", "Sage")
@@ -75,6 +84,8 @@ fun HeroScreen(vm: Vm, onSettings: () -> Unit, onChronicle: () -> Unit = {}, onY
                 // worn gear on the hero, coloured by rarity
                 val gear = s.equipped.mapNotNull { (slot, id) -> s.items.firstOrNull { it.id == id }?.let { slot to rarityColor(it.rarity) } }.toMap()
                 GearOverlay(gear, Modifier.size(128.dp).graphicsLayer { translationY = bob })
+                // the class is seen on the hero too
+                ClassOverlay(h.heroClass, Modifier.size(128.dp).graphicsLayer { translationY = bob })
                 // the companion pet sits next to the hero
                 com.svaga.life.core.Home.active(s)?.let { p ->
                     val st = com.svaga.life.core.Home.STAGES.indexOf(com.svaga.life.core.Home.stage(s, p))
@@ -84,8 +95,15 @@ fun HeroScreen(vm: Vm, onSettings: () -> Unit, onChronicle: () -> Unit = {}, onY
             }
             Spacer(Modifier.height(8.dp))
             H2(h.name)
-            Small(tr("Уровень ${lv.level}", "Level ${lv.level}") + (h.heroClass?.let { " · " + className(it) } ?: ""))
+            Small(tr("Уровень ${lv.level}", "Level ${lv.level}") + (h.heroClass?.let { " · " + classEmoji(it) + " " + className(it) } ?: ""))
             val titles = Rules.titles(s)
+            if ("founder" in titles) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    tr("❄️ ОСНОВАТЕЛЬ", "❄️ FOUNDER"), color = Color(0xFF9FDBFF), fontSize = 9.sp, fontFamily = Pixel,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, Color(0xFF9FDBFF).copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+                )
+            }
             if (titles.isNotEmpty()) {
                 val t = Content.TITLES.first { it.code == titles.last() }
                 Spacer(Modifier.height(4.dp))
@@ -138,7 +156,11 @@ fun HeroScreen(vm: Vm, onSettings: () -> Unit, onChronicle: () -> Unit = {}, onY
                         .clickable(enabled = can && !on) { vm.pickClass(c) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Body(className(c), Modifier.weight(1f), weight = FontWeight.SemiBold)
+                    Text(classEmoji(c), fontSize = 18.sp, modifier = Modifier.width(30.dp))
+                    Column(Modifier.weight(1f)) {
+                        Body(className(c), weight = FontWeight.SemiBold)
+                        Small(classLook(c))
+                    }
                     Small("${look(c.a).emoji} ${look(c.a).name} + ${look(c.b).emoji} ${look(c.b).name}")
                 }
             }
@@ -148,6 +170,8 @@ fun HeroScreen(vm: Vm, onSettings: () -> Unit, onChronicle: () -> Unit = {}, onY
                 Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
             )
         }
+
+        BonusCard(vm)
 
         // ---------- titles ----------
         Section(tr("Титулы", "Titles"))
@@ -222,6 +246,11 @@ private fun stepName(code: String) = when (code) {
     "streak21" -> tr("Серия 21 день подряд", "A 21-day streak")
     "gear5" -> tr("Надень 5 предметов снаряжения", "Wear 5 pieces of gear")
     "level18" -> tr("Дойди до 18 уровня", "Reach level 18")
+    "all6" -> tr("Все шесть характеристик 6 уровня", "All six stats at level 6")
+    "streak14" -> tr("Серия 14 дней подряд", "A 14-day streak")
+    "events10" -> tr("Прими 10 случайных событий", "Take 10 random events")
+    "spring10" -> tr("10 дел этой весной", "10 deeds this spring")
+    "level22" -> tr("Дойди до 22 уровня", "Reach level 22")
     else -> code
 }
 
@@ -253,6 +282,10 @@ fun MapScreen(vm: Vm, onBook: () -> Unit = {}) {
                 "The grove sleeps. Now Fair Town: nobody beats the Gargoyle of Loneliness alone.")
             6 -> tr("Последняя земля. Мастерские Туле и Дракон Прокрастинации на горе «начну с понедельника».",
                 "The last land. The Workshops of Thule and the Dragon of Procrastination on its pile of \"I'll start on Monday\".")
+            7 -> if (Rules.chapterOpen(7, s, vm.today)) tr("Весна пришла! За краем карты — Тридевятое царство. Там ждёт Жар-птица и Марена-Зима.",
+                "Spring is here! Beyond the map lies the Thrice-Nine Kingdom, with the Firebird and Marena the Winter.")
+            else tr("Шесть земель свободны! За краем карты горит огонёк — дорога туда откроется 20 марта, с Весенним пробуждением. А пока можно путешествовать.",
+                "All six lands are free! A light glows beyond the map — the road there opens on 20 March with Spring Awakening. Meanwhile, you can travel.")
             else -> tr("Шесть земель свободны, а Туман стал маленьким облачком. Теперь можно путешествовать: в землях ещё много тайных мест!",
                 "All six lands are free, and the Fog became a little cloud. Now you can travel: the lands still hide many secret places!")
         }, Modifier.padding(horizontal = 16.dp))
@@ -309,6 +342,7 @@ fun MapScreen(vm: Vm, onBook: () -> Unit = {}) {
                 }
             }
         }
+        Chapter7Card(vm) { stepName(it) }
         TravelSection(vm, LANDS.map { it.emoji to tr(it.ru, it.en) })
         Spacer(Modifier.height(24.dp))
     }

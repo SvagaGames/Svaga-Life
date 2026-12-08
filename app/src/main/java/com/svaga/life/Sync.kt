@@ -24,6 +24,8 @@ data class Friend(
     val color: Int = 0, val title: String? = null, val stats: Map<Stat, Int> = emptyMap(), val petEmoji: String? = null, val petName: String? = null,
     val titles: List<String> = emptyList(), val bosses: Int = 0, val chapters: Int = 0, val places: Int = 0, val ranks: Int = 0, val deeds: Int = 0,
     val home: Int = 0,
+    val founder: Boolean = false,
+    val skills: Map<String, Int> = emptyMap(),
 )
 
 /**
@@ -195,9 +197,15 @@ class Sync(ctx: Context) {
             .put("home", s.homeLevel)
             .put("season", Rules.seasonOf(java.time.LocalDate.now()).key)
             .put("seasonXp", Rules.seasonXp(s, java.time.LocalDate.now()))
+            .put("seasonStep", com.svaga.life.core.SeasonTrack.reached(s, java.time.LocalDate.now()))
+            .put("founder", "founder" in titles)
+            .put("skills", JSONObject().apply { s.skills.filterValues { it > 0 }.forEach { (k, v) -> put(k, v) } })
     }
 
-    data class SeasonRow(val id: String, val displayName: String, val heroName: String, val race: String?, val color: Int, val level: Int, val xp: Int, val me: Boolean)
+    data class SeasonRow(
+        val id: String, val displayName: String, val heroName: String, val race: String?, val color: Int, val level: Int, val xp: Int, val me: Boolean,
+        val step: Int = 0, val founder: Boolean = false, val heroClass: String? = null,
+    )
 
     /** The season leaderboard: me and my friends who play Life, by experience earned this season. */
     fun seasonBoard(): List<SeasonRow> {
@@ -205,7 +213,7 @@ class Sync(ctx: Context) {
         return (0 until a.length()).map { a.getJSONObject(it) }.map { f ->
             fun str(k: String) = f.optString(k).takeIf { it.isNotBlank() && it != "null" }
             SeasonRow(f.getString("id"), str("displayName") ?: "?", str("name") ?: str("displayName") ?: "?", str("race"), f.optInt("color"),
-                f.optInt("level", 1), f.optInt("seasonXp"), f.optBoolean("me"))
+                f.optInt("level", 1), f.optInt("seasonXp"), f.optBoolean("me"), f.optInt("seasonStep"), f.optBoolean("founder"), str("heroClass"))
         }
     }
 
@@ -281,6 +289,8 @@ class Sync(ctx: Context) {
             pet?.optString("emoji")?.takeIf { it.isNotBlank() }, pet?.optString("name")?.takeIf { it.isNotBlank() && it != "null" },
             if (t == null) emptyList() else (0 until t.length()).map { t.getString(it) },
             f.optInt("bosses"), f.optInt("chapters"), f.optInt("places"), f.optInt("ranks"), f.optInt("deeds"), f.optInt("home"),
+            f.optBoolean("founder"),
+            f.optJSONObject("skills")?.let { o -> o.keys().asSequence().associateWith { o.optInt(it) } } ?: emptyMap(),
         )
     }
 

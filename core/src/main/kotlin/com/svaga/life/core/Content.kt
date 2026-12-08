@@ -130,7 +130,9 @@ object Content {
 
     val TITLES = listOf(
         Title("first_step", "🌱", Text2("Первый шаг", "First step"), Text2("Сделай первое дело", "Do your first deed")),
-        Title("founder", "❄️", Text2("Основатель", "Founder"), Text2("Создай героя в первый сезон — зиму 2026/27", "Create your hero in the first season — winter 2026/27")),
+        Title("founder", "❄️", Text2("Основатель", "Founder"), Text2("Создай героя до 1 марта 2027 — в первый сезон", "Create your hero before 1 March 2027, in the first season")),
+        Title("first_week", "🐣", Text2("Неделя пройдена", "First week done"), Text2("Пройди все 7 дней новичка", "Finish all 7 newcomer days")),
+        Title("lucky_find", "🪶", Text2("Счастливая находка", "Lucky find"), Text2("Получи 3 особых предмета из событий", "Get 3 special items from events")),
         Title("perfect7", "💎", Text2("Безупречный", "Flawless"), Text2("Проведи 7 идеальных дней", "Have 7 perfect days")),
         Title("lucky", "🍀", Text2("Счастливчик", "Lucky one"), Text2("Нанеси 25 критических ударов", "Land 25 critical hits")),
         Title("winter_keeper", "🎆", Text2("Хранитель огней", "Keeper of Lights"), Text2("Собери 15 снежинок в ивенте «Зимние огни»", "Collect 15 snowflakes in the Winter Lights event")),
@@ -143,6 +145,7 @@ object Content {
         Title("silent", "🍄", Text2("Хранитель тишины", "Keeper of Silence"), Text2("Пройди Главу 4", "Finish Chapter 4")),
         Title("fair_soul", "🎪", Text2("Душа ярмарки", "Soul of the Fair"), Text2("Пройди Главу 5", "Finish Chapter 5")),
         Title("fogbreaker", "☀️", Text2("Укротитель Тумана", "Fog Tamer"), Text2("Пройди Главу 6 и всю историю", "Finish Chapter 6 and the whole story")),
+        Title("spring_herald", "🔥", Text2("Вестник Ярилы", "Herald of Yarilo"), Text2("Пройди Главу 7 — разбуди Весну", "Finish Chapter 7 and wake Spring")),
         Title("unbending", "🛡️", Text2("Несгибаемый", "Unbending"), Text2("Продержись 30 дней в «Держусь»", "Hold on for 30 days in Holding on")),
         Title("year_hero", "🎆", Text2("Герой года", "Hero of the year"), Text2("Сделай дела в 200 разных днях одного года", "Do deeds on 200 different days of one year")),
         Title("focused", "⏱️", Text2("Сосредоточенный", "Focused"), Text2("10 сессий фокуса", "10 focus sessions")),
@@ -199,8 +202,24 @@ object Content {
     const val SUMMER_AMULET = 102
     const val AUTUMN_CLOAK = 103
 
+    /** Unique items from random events (bases 110 and up). */
+    data class EventItem(val base: Int, val slot: Slot, val rarity: Rarity, val stat: Stat, val name: Text2)
+
+    val EVENT_ITEMS = listOf(
+        EventItem(110, Slot.AMULET, Rarity.LEGENDARY, Stat.SPI, Text2("Перо Жар-птицы", "Firebird Feather")),
+        EventItem(111, Slot.WEAPON, Rarity.EPIC, Stat.STR, Text2("Молот Боруна", "Borun's Hammer")),
+        EventItem(112, Slot.AMULET, Rarity.EPIC, Stat.CHA, Text2("Подкова удачи", "Lucky Horseshoe")),
+        EventItem(113, Slot.HEAD, Rarity.EPIC, Stat.INT, Text2("Шапка звездочёта", "Stargazer's Cap")),
+        EventItem(114, Slot.BODY, Rarity.RARE, Stat.AGI, Text2("Сапоги-скороходы", "Seven-league Boots")),
+        EventItem(115, Slot.SHIELD, Rarity.RARE, Stat.CRA, Text2("Щит из бересты", "Birch-bark Shield")),
+        EventItem(116, Slot.HEAD, Rarity.LEGENDARY, Stat.AGI, Text2("Венец Ярилы", "Yarilo's Crown")),
+    )
+
+    fun eventItem(base: Int) = EVENT_ITEMS.firstOrNull { it.base == base }
+
     fun itemName(i: Item, ru: Boolean): String =
         FESTIVALS.firstOrNull { it.itemBase == i.base }?.itemName?.get(ru)
+            ?: eventItem(i.base)?.name?.get(ru)
             ?: (ITEM_BASES.getValue(i.slot)[i.base.coerceIn(0, 2)].get(ru) + " " + STAT_OF.getValue(i.stat).get(ru))
 
     /**

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.svaga.life.core.Content
+import androidx.compose.ui.graphics.Color
 import com.svaga.life.core.EventKind
 import com.svaga.life.core.Events
 import com.svaga.life.core.HeroClass
@@ -110,6 +111,13 @@ private fun kindName(k: EventKind) = when (k) {
     EventKind.RARE -> tr("Редкое событие", "Rare event")
 }
 
+private fun rarityTag(r: com.svaga.life.core.Rarity) = when (r) {
+    com.svaga.life.core.Rarity.COMMON -> ""
+    com.svaga.life.core.Rarity.RARE -> tr(" · РЕДКОЕ", " · RARE")
+    com.svaga.life.core.Rarity.EPIC -> tr(" · ЭПИЧЕСКОЕ", " · EPIC")
+    com.svaga.life.core.Rarity.LEGENDARY -> tr(" · ЛЕГЕНДАРНОЕ", " · LEGENDARY")
+}
+
 @Composable
 fun DayEventCard(vm: Vm) {
     val e = vm.dayEvent() ?: return
@@ -117,14 +125,14 @@ fun DayEventCard(vm: Vm) {
     val claimed = Events.claimed(s, vm.today)
     val prog = Events.progress(s, e, vm.today).coerceAtMost(e.need)
     val ready = Events.ready(s, e, vm.today)
-    val accent = if (e.kind == EventKind.RARE) Gold else if (e.kind == EventKind.PET) Fox else Cyan
+    val accent = if (e.rarity != com.svaga.life.core.Rarity.COMMON) rarityColor(e.rarity) else if (e.kind == EventKind.PET) Fox else Cyan
     val shape = RoundedCornerShape(18.dp)
     Spacer(Modifier.height(12.dp))
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape)
             .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.18f), Panel))).border(1.dp, if (claimed) Line else accent, shape).padding(14.dp),
     ) {
-        Text(kindName(e.kind).uppercase(), color = accent, fontSize = 9.sp, fontFamily = Pixel)
+        Text(kindName(e.kind).uppercase() + rarityTag(e.rarity), color = accent, fontSize = 9.sp, fontFamily = Pixel)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(e.emoji, fontSize = 30.sp)
@@ -135,7 +143,8 @@ fun DayEventCard(vm: Vm) {
             }
         }
         val reward = listOfNotNull(
-            if (e.chests > 0) "🎁×${e.chests}" else null, if (e.eggs > 0) "🥚" else null,
+            if (e.chests > 0) "🎁×${e.chests}" else null, if (e.eggs > 0) "🥚" else null, if (e.rareEggs > 0) "🌟🥚" else null,
+            Content.eventItem(e.item)?.let { "✨ " + it.name.get(RU) },
             if (e.gold > 0) "${e.gold} 🪙" else null, if (e.xp > 0) "${e.xp} ${tr("опыта", "XP")}" else null,
         ).joinToString(" · ")
         Spacer(Modifier.height(8.dp))
@@ -220,6 +229,7 @@ fun FriendDialog(vm: Vm) {
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Sprite(f.race ?: "fox", f.color, Modifier.size(96.dp))
+                ClassOverlay(HeroClass.of(f.heroClass), Modifier.size(96.dp))
                 f.petEmoji?.let { Text(it, fontSize = 28.sp, modifier = Modifier.align(Alignment.BottomEnd).offset(x = 40.dp)) }
             }
             Spacer(Modifier.height(8.dp))
@@ -228,6 +238,7 @@ fun FriendDialog(vm: Vm) {
             f.title?.let { code -> Content.TITLES.firstOrNull { it.code == code } }?.let { t ->
                 Spacer(Modifier.height(4.dp)); Body("${t.emoji} ${t.name.get(RU)}", color = Gold, size = 14.sp)
             }
+            if (f.founder) { Spacer(Modifier.height(4.dp)); Small(tr("❄️ Основатель", "❄️ Founder"), color = Color(0xFF9FDBFF)) }
             f.petName?.let { Small(tr("Питомец: ", "Pet: ") + (f.petEmoji ?: "") + " " + it) }
             if (f.stats.isNotEmpty()) {
                 StatRadar(Stat.entries.associateWith { f.stats[it] ?: 1 }, Modifier.fillMaxWidth().height(200.dp).padding(8.dp))
@@ -247,6 +258,18 @@ fun FriendDialog(vm: Vm) {
                     "🧭" to tr("Мест найдено", "Places found") to f.places,
                     "🌳" to tr("Рангов навыков", "Skill ranks") to f.ranks,
                 ).forEach { (k, v) -> Row(Modifier.padding(vertical = 3.dp)) { Body(k.first + " " + k.second, Modifier.weight(1f), size = 14.sp); Body("$v", weight = FontWeight.Bold, size = 14.sp) } }
+            }
+            if (f.skills.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Small(tr("Навыки", "Skills"))
+                Spacer(Modifier.height(4.dp))
+                f.skills.entries.mapNotNull { (k, v) -> com.svaga.life.core.Skills.branch(k)?.let { it to v } }
+                    .sortedByDescending { it.second }.take(8).forEach { (b, r) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                            Body(b.emoji + " " + b.name.get(RU), Modifier.weight(1f), size = 13.sp)
+                            Text("★".repeat(r) + "☆".repeat(3 - r), color = look(b.stat).color, fontSize = 12.sp)
+                        }
+                    }
             }
             if (f.titles.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))

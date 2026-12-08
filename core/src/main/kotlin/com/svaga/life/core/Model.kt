@@ -149,6 +149,8 @@ data class GameState(
     val activePet: String? = null,
     /** Unhatched eggs. */
     val eggs: Int = 0,
+    /** Unhatched starry eggs: a pet you don't have yet, born already grown a bit. */
+    val rareEggs: Int = 0,
     /** 0 = shelter … 4 = castle. */
     val homeLevel: Int = 0,
     /** Furniture codes placed in the house. */

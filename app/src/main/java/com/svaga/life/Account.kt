@@ -201,7 +201,7 @@ private fun SeasonBoard(vm: Vm) {
     val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(vm.today, season.end)
     Card(Modifier.fillMaxWidth().padding(bottom = 12.dp), border = Gold.copy(alpha = 0.5f), padding = 14.dp) {
         Body(tr("🏆 Сезон «${seasonName(season)}»", "🏆 Season “${seasonName(season)}”"), weight = FontWeight.SemiBold)
-        Small(tr("Опыт за сезон среди друзей · до конца $daysLeft дн.", "Season XP among friends · $daysLeft days left"))
+        Small(tr("Опыт за сезон среди друзей · до конца $daysLeft дн. · ❄️ — Основатель", "Season XP among friends · $daysLeft days left · ❄️ — Founder"))
         Spacer(Modifier.height(8.dp))
         rows.take(10).forEachIndexed { i, r ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -212,8 +212,12 @@ private fun SeasonBoard(vm: Vm) {
                 Sprite(r.race ?: "fox", r.color, Modifier.size(28.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Body(r.heroName + if (r.me) tr(" (ты)", " (you)") else "", weight = if (r.me) FontWeight.Bold else FontWeight.Normal, color = if (r.me) Cyan else Ink)
-                    Small(r.displayName + tr(" · ур. ${r.level}", " · lv ${r.level}"))
+                    Body(
+                        r.heroName + (if (r.founder) " ❄️" else "") + (com.svaga.life.core.HeroClass.of(r.heroClass)?.let { " " + classEmoji(it) } ?: "") +
+                            if (r.me) tr(" (ты)", " (you)") else "",
+                        weight = if (r.me) FontWeight.Bold else FontWeight.Normal, color = if (r.me) Cyan else Ink,
+                    )
+                    Small(r.displayName + tr(" · ур. ${r.level}", " · lv ${r.level}") + if (r.step > 0) tr(" · ступень ${r.step}", " · step ${r.step}") else "")
                 }
                 Text("${r.xp}", color = Gold, fontSize = 11.sp, fontFamily = Pixel)
             }
@@ -228,6 +232,7 @@ private fun SeasonBoard(vm: Vm) {
 fun FriendsSection(vm: Vm) {
     Section(tr("Друзья", "Friends"))
     Column(Modifier.padding(horizontal = 20.dp)) {
+        SeasonTrackCard(vm)
         if (vm.signedIn) SeasonBoard(vm)
         when {
             !vm.signedIn -> Small(tr(

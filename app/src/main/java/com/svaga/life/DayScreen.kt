@@ -47,6 +47,7 @@ fun HeroHeader(vm: Vm) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
             Sprite(h.race, h.color, Modifier.size(52.dp))
+            ClassOverlay(h.heroClass, Modifier.size(52.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -86,6 +87,9 @@ fun DayScreen(vm: Vm, onFocus: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         HeroHeader(vm)
         Dialogue(vm.svagaLine(), Modifier.padding(horizontal = 16.dp))
+
+        // ---------- the newcomer's first week ----------
+        NewbieCard(vm)
 
         // ---------- steps and sleep ----------
         if (vm.health.available) {

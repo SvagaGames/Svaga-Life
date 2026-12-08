@@ -91,6 +91,7 @@ class Store(ctx: Context) {
             }))
             put("activePet", s.activePet)
             put("eggs", s.eggs)
+            put("rareEggs", s.rareEggs)
             put("homeLevel", s.homeLevel)
             put("furniture", JSONArray(s.furniture))
             put("vows", JSONArray(s.vows.map { v ->
@@ -151,6 +152,7 @@ class Store(ctx: Context) {
                 },
                 activePet = o.optString("activePet").ifBlank { null }?.takeIf { it != "null" },
                 eggs = o.optInt("eggs"),
+                rareEggs = o.optInt("rareEggs"),
                 homeLevel = o.optInt("homeLevel"),
                 furniture = arr("furniture").let { a -> (0 until a.length()).map { a.getString(it) } },
                 vows = arr("vows").list { v ->
