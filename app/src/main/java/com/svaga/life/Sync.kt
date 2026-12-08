@@ -147,6 +147,14 @@ class Sync(ctx: Context) {
     data class Identity(val provider: String, val name: String?)
 
     /** Linked Google / VK / Telegram and whether the account has a password. */
+    /** null when the e-mail is confirmed or letters are off on the server, else the address waiting for a code. */
+    fun unconfirmedEmail(): String? {
+        val o = call("GET", "/v1/me")
+        return if (!o.optBoolean("emailVerified", true) && o.optBoolean("mailOn", false)) o.optString("email") else null
+    }
+    fun emailSendCode() { call("POST", "/v1/me/email/send-code", JSONObject()) }
+    fun emailConfirm(code: String) { call("POST", "/v1/me/email/confirm", JSONObject().put("code", code)) }
+
     fun identities(): Pair<Boolean, List<Identity>> {
         val o = call("GET", "/v1/me/identities")
         val a = o.optJSONArray("items")

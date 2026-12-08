@@ -118,7 +118,8 @@ fun SignInForm(vm: Vm, onDone: () -> Unit = {}) {
 /** Linked Google / VK / Telegram (sign in with any of them), link more or unlink. */
 @Composable
 fun SignInMethods(vm: Vm) {
-    LaunchedEffect(Unit) { vm.loadProviders(); vm.loadIdentities() }
+    LaunchedEffect(Unit) { vm.loadProviders(); vm.loadIdentities(); vm.loadEmailState() }
+    EmailConfirmBox(vm)
     val ids = vm.identities ?: return
     val prov = vm.providers ?: return
     val linked = ids.second.associateBy { it.provider }
@@ -252,4 +253,25 @@ fun FriendsSection(vm: Vm) {
             }
         }
     }
+}
+
+
+/** Until the account's e-mail is confirmed with the code from the letter. */
+@Composable
+fun EmailConfirmBox(vm: Vm) {
+    val mail = vm.unconfirmedEmail ?: return
+    var code by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf<String?>(null) }
+    Spacer(Modifier.height(12.dp))
+    Small(tr("Подтверди почту: мы отправили код на $mail.", "Confirm your e-mail: we sent a code to $mail."))
+    Spacer(Modifier.height(6.dp))
+    SvField(code, { v -> code = v.filter { it.isDigit() }.take(6) }, tr("Код из письма", "Code from the letter"))
+    msg?.let { Small(it) }
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PixelButton(tr("ПОДТВЕРДИТЬ", "CONFIRM"), { vm.confirmEmail(code) { e -> msg = e ?: tr("Почта подтверждена", "E-mail confirmed") } },
+            Modifier.weight(1f), enabled = code.length == 6)
+        PixelButton(tr("ЕЩЁ КОД", "NEW CODE"), { vm.resendEmailCode { m -> msg = m } }, Modifier.weight(1f))
+    }
+    Small(tr("Письма нет? Проверь папку «Спам».", "No letter? Check the Spam folder."))
 }

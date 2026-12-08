@@ -358,6 +358,39 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var linking by mutableStateOf(false)
         private set
 
+    var unconfirmedEmail by mutableStateOf<String?>(null)
+        private set
+
+    fun loadEmailState() {
+        if (!sync.signedIn) return
+        viewModelScope.launch { unconfirmedEmail = runCatching { withContext(Dispatchers.IO) { sync.unconfirmedEmail() } }.getOrNull() }
+    }
+
+    fun confirmEmail(code: String, done: (String?) -> Unit) {
+        viewModelScope.launch {
+            val err = try {
+                withContext(Dispatchers.IO) { sync.emailConfirm(code) }
+                unconfirmedEmail = null
+                null
+            } catch (e: ApiError) {
+                if (e.code == "invalid_code") tr("Неверный или просроченный код", "Wrong or expired code") else accountError(e)
+            } catch (e: Exception) { tr("Нет связи с сервером", "Can't reach the server") }
+            done(err)
+        }
+    }
+
+    fun resendEmailCode(done: (String?) -> Unit) {
+        viewModelScope.launch {
+            val err = try {
+                withContext(Dispatchers.IO) { sync.emailSendCode() }
+                null
+            } catch (e: ApiError) {
+                if (e.code == "too_soon") tr("Новый код можно запросить через минуту", "You can ask for a new code in a minute") else accountError(e)
+            } catch (e: Exception) { tr("Нет связи с сервером", "Can't reach the server") }
+            done(err ?: tr("Новый код отправлен", "A new code is sent"))
+        }
+    }
+
     fun loadIdentities() {
         if (!sync.signedIn) return
         viewModelScope.launch { runCatching { withContext(Dispatchers.IO) { sync.identities() } }.getOrNull()?.let { identities = it } }
