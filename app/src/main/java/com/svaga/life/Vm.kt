@@ -165,9 +165,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
             try {
                 val local = state
                 val remote = withContext(Dispatchers.IO) {
-                    sync.syncNow(local) {
-                        persistMerged(it, allowEmptyAdoption = local == GameState())
-                    }, onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) }
+                    sync.syncNow(
+                        local,
+                        persistMerged = { persistMerged(it, allowEmptyAdoption = local == GameState()) },
+                        onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) },
+                    )
                 }
                 if (remote != null) adopt()
                 party = withContext(Dispatchers.IO) { block() }
@@ -267,9 +269,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
             try {
                 val local = state
                 val remote = withContext(Dispatchers.IO) {
-                    sync.syncNow(local) {
-                        persistMerged(it, allowEmptyAdoption = local == GameState())
-                    }, onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) }
+                    sync.syncNow(
+                        local,
+                        persistMerged = { persistMerged(it, allowEmptyAdoption = local == GameState()) },
+                        onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) },
+                    )
                 }
                 if (remote != null) adopt()
                 claimArchiveGames()
@@ -313,9 +317,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
         val local = state
         try {
             val remote = withContext(Dispatchers.IO) {
-                sync.afterSignIn(local) {
-                    persistMerged(it, allowEmptyAdoption = local == GameState())
-                }, onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) }
+                sync.afterSignIn(
+                    local,
+                    persistMerged = { persistMerged(it, allowEmptyAdoption = local == GameState()) },
+                    onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) },
+                )
             }
             if (remote != null) adopt()
         } catch (e: Exception) {
