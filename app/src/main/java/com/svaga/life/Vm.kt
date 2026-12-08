@@ -306,8 +306,10 @@ class Vm(app: Application) : AndroidViewModel(app) {
         afterAccount()
         null
     } catch (e: ApiError) {
+        signedIn = sync.signedIn
         accountError(e)
     } catch (e: Exception) {
+        signedIn = sync.signedIn
         tr("Нет связи с сервером", "Can't reach the server")
     }
 
