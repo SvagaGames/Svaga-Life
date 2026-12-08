@@ -42,6 +42,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
     val health = Health(app)
 
+    private val stateLock = Any()
     var state by mutableStateOf(store.load())
         private set
     /** The day the screens show; refreshed when the app comes back to the front. */
@@ -76,12 +77,17 @@ class Vm(app: Application) : AndroidViewModel(app) {
     @Volatile private var known = store.modified()
 
     private fun commit(next: GameState) {
-        state = next
+        synchronized(stateLock) { state = next }
         val s = next
         viewModelScope.launch(Dispatchers.IO) {
-            synchronized(Store.lock) {
-                store.save(s)
-                known = store.modified()
+            synchronized(stateLock) {
+                // A newer sync merge or user edit may have superseded this queued write.
+                if (state == s) {
+                    synchronized(Store.lock) {
+                        store.save(s)
+                        known = store.modified()
+                    }
+                }
             }
             DayWidget.refresh(getApplication())
         }
@@ -110,15 +116,19 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     private suspend fun reloadIfWidgetChanged() {
         val fresh = withContext(Dispatchers.IO) {
-            synchronized(Store.lock) {
-                val m = store.modified()
-                if (m > known) { known = m; store.load() } else null
+            synchronized(stateLock) {
+                synchronized(Store.lock) {
+                    val m = store.modified()
+                    if (m > known) {
+                        store.load().also {
+                            known = store.modified()
+                            state = it
+                        }
+                    } else null
+                }
             }
         }
-        if (fresh != null) {
-            state = fresh
-            schedulePush()
-        }
+        if (fresh != null) schedulePush()
     }
 
     // ---------------- Svaga ID & cloud copy ----------------
@@ -129,6 +139,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var syncing by mutableStateOf(false)
         private set
     var syncError by mutableStateOf<String?>(null)
+        private set
+    var conflictSnapshots by mutableStateOf<List<ConflictSnapshot>>(emptyList())
         private set
     var friends by mutableStateOf<List<Friend>>(emptyList())
         private set
@@ -154,10 +166,18 @@ class Vm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val local = state
-                withContext(Dispatchers.IO) { runCatching { sync.syncNow(local) } }
+                val remote = withContext(Dispatchers.IO) {
+                    sync.syncNow(
+                        local,
+                        persistMerged = { persistMerged(it, allowEmptyAdoption = local == GameState()) },
+                        onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) },
+                    )
+                }
+                if (remote != null) adopt()
                 party = withContext(Dispatchers.IO) { block() }
                 claimPartyIfWon()
             } catch (e: Exception) {
+                pauseAfterConflict(e)
                 toast = partyError(e)
             }
         }
@@ -198,9 +218,18 @@ class Vm(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    private fun pauseAfterConflict(e: Exception) {
+        if ((e as? ApiError)?.code == "sync_conflict") {
+            syncError = "sync_conflict"
+            pushJob?.cancel()
+        }
+    }
+
     /** Changes are sent a few seconds after the last tap, so a burst of ticks is one request. */
     private fun schedulePush() {
-        if (!sync.signedIn) return
+        // A known conflict must not trigger a background retry after every local edit.
+        // The player can explicitly retry from the account screen after reviewing both saves.
+        if (!sync.signedIn || syncError == "sync_conflict") return
         pushJob?.cancel()
         pushJob = viewModelScope.launch {
             delay(4000)
@@ -208,13 +237,70 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun adopt(remote: GameState) {
-        state = remote
-        viewModelScope.launch(Dispatchers.IO) {
-            synchronized(Store.lock) { store.save(remote); known = store.modified() }
-            DayWidget.refresh(getApplication())
+    private fun persistMerged(candidate: GameState, allowEmptyAdoption: Boolean = false): GameState {
+        // Serialize the in-memory state update and disk write with local commits. A queued
+        // older commit is skipped if this merge has already superseded it.
+        val durable = synchronized(stateLock) {
+            val latest = state
+            val merged = when {
+                latest == candidate -> candidate
+                latest == GameState() && allowEmptyAdoption -> candidate
+                else -> com.svaga.life.core.GameStateMerge.merge(latest, candidate)
+                    ?: throw ApiError(409, "sync_conflict", null)
+            }
+            state = merged
+            synchronized(Store.lock) {
+                store.save(merged)
+                known = store.modified()
+            }
+            merged
         }
+        DayWidget.refresh(getApplication())
+        return durable
+    }
+
+    private fun adopt() {
+        // Sync has already persisted and installed the accepted snapshot atomically.
         toast = tr("Герой загружен из Svaga ID", "Hero loaded from Svaga ID")
+    }
+
+    /** Loads locally preserved conflict pairs; this is read-only and never contacts the server. */
+    fun loadConflictSnapshots() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val snapshots = synchronized(Store.lock) { store.conflictSnapshots() }
+            withContext(Dispatchers.Main) { conflictSnapshots = snapshots }
+        }
+    }
+
+    /**
+     * Restores only the selected local snapshot. The current active save is first preserved
+     * as another recovery snapshot. No cloud write or automatic retry is triggered.
+     */
+    fun restoreConflictLocal(fileName: String) {
+        if (syncing) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                pushJob?.cancel()
+                synchronized(stateLock) {
+                    synchronized(Store.lock) {
+                        val restored = store.restoreConflictLocal(fileName, state)
+                        state = restored
+                        known = store.modified()
+                    }
+                }
+                val refreshedSnapshots = synchronized(Store.lock) { store.conflictSnapshots() }
+                withContext(Dispatchers.Main) {
+                    syncError = if (sync.signedIn) "sync_conflict" else null
+                    conflictSnapshots = refreshedSnapshots
+                    toast = tr("Локальная копия восстановлена. Облако не изменено.", "Local copy restored. Cloud save was not changed.")
+                }
+                DayWidget.refresh(getApplication())
+            }.onFailure { error ->
+                withContext(Dispatchers.Main) {
+                    toast = tr("Не удалось восстановить копию: ${error.message}", "Could not restore save: ${error.message}")
+                }
+            }
+        }
     }
 
     fun syncNow(loadFriends: Boolean = false) {
@@ -223,8 +309,14 @@ class Vm(app: Application) : AndroidViewModel(app) {
             syncing = true
             try {
                 val local = state
-                val remote = withContext(Dispatchers.IO) { sync.syncNow(local) }
-                if (remote != null) adopt(remote)
+                val remote = withContext(Dispatchers.IO) {
+                    sync.syncNow(
+                        local,
+                        persistMerged = { persistMerged(it, allowEmptyAdoption = local == GameState()) },
+                        onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) },
+                    )
+                }
+                if (remote != null) adopt()
                 claimArchiveGames()
                 if (loadFriends) {
                     friends = withContext(Dispatchers.IO) { sync.friends() }
@@ -234,6 +326,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 }
                 syncError = null
             } catch (e: ApiError) {
+                if (e.code == "sync_conflict") pushJob?.cancel()
                 syncError = e.code
             } catch (e: Exception) {
                 syncError = "offline" // no network: the game keeps going, the next change tries again
@@ -254,15 +347,28 @@ class Vm(app: Application) : AndroidViewModel(app) {
         afterAccount()
         null
     } catch (e: ApiError) {
+        signedIn = sync.signedIn
         accountError(e)
     } catch (e: Exception) {
+        signedIn = sync.signedIn
         tr("Нет связи с сервером", "Can't reach the server")
     }
 
     private suspend fun afterAccount() {
         val local = state
-        val remote = withContext(Dispatchers.IO) { sync.afterSignIn(local) }
-        if (remote != null) adopt(remote)
+        try {
+            val remote = withContext(Dispatchers.IO) {
+                sync.afterSignIn(
+                    local,
+                    persistMerged = { persistMerged(it, allowEmptyAdoption = local == GameState()) },
+                    onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) },
+                )
+            }
+            if (remote != null) adopt()
+        } catch (e: Exception) {
+            pauseAfterConflict(e)
+            throw e
+        }
         signedIn = true
         friends = runCatching { withContext(Dispatchers.IO) { sync.friends() } }.getOrDefault(emptyList())
         loadIdentities()
@@ -290,6 +396,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         "invalid_email" -> tr("Проверь почту", "Check the email")
         "banned" -> tr("Аккаунт заблокирован", "This account is banned")
         "last_method" -> tr("Это единственный способ входа — сначала привяжи другой", "This is the only way to sign in — link another one first")
+        "sync_conflict" -> tr("Сохранения отличаются. Обе копии сохранены, автоматическое объединение остановлено", "Saves differ. Both copies are preserved; automatic merge is paused")
         else -> tr("Сервер ответил: ${e.code}", "Server said: ${e.code}")
     }
 
@@ -454,7 +561,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
         today = LocalDate.now()
         if (scene == null && state.hero != null) scene = com.svaga.life.core.Story.returnScene(state, today) ?: com.svaga.life.core.Story.next(state, today)
         viewModelScope.launch { reloadIfWidgetChanged() }
-        ()
         syncNow(loadFriends = true)
     }
 

@@ -28,8 +28,8 @@ data class Friend(
 
 /**
  * Svaga ID login and the hero's cloud copy. The phone stays the main copy: the game works offline,
- * and each change is sent a few seconds later. When two phones disagree, the hero with more experience wins,
- * so progress never goes backwards.
+ * and each change is sent a few seconds later. Safe append-only changes can be merged;
+ * conflicting mutable state is preserved on both sides until it can be reviewed.
  */
 class Sync(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("svaga_id", Context.MODE_PRIVATE)
@@ -201,53 +201,134 @@ class Sync(ctx: Context) {
         }
     }
 
-    private fun push(s: GameState, base: Int, force: Boolean = false): Int {
-        val o = call("PUT", "/v1/life/state", JSONObject().put("state", Store.encode(s)).put("baseRev", base).put("summary", summary(s)).put("force", force))
+    private fun push(s: GameState, base: Int): Int {
+        // Always use revision checks. A client must never bypass a newer cloud save.
+        val o = call("PUT", "/v1/life/state", JSONObject().put("state", Store.encode(s)).put("baseRev", base).put("summary", summary(s)).put("force", false))
         rev = o.getInt("rev")
         lastSync = System.currentTimeMillis()
         return rev
     }
 
     /**
-     * Brings the phone and the cloud together. Returns the hero to show if the cloud one won, or null if the phone's stays.
+     * Brings the phone and cloud together. Returns a cloud/merged snapshot when the UI must
+     * adopt it, or null when the current local state is already the accepted copy.
      */
-    fun syncNow(local: GameState): GameState? {
+    fun syncNow(
+        local: GameState,
+        persistMerged: (GameState) -> GameState,
+        onConflict: (GameState, JSONObject?) -> Unit = { _, _ -> },
+    ): GameState? {
         if (!signedIn) return null
-        if (local.hero == null) return pullOnly()
+        if (local == GameState()) return pullOnly(persistMerged)
+        // Never upload a populated save without a hero over an existing cloud hero.
+        if (local.hero == null) {
+            onConflict(local, null)
+            throw ApiError(409, "sync_conflict", null)
+        }
         return try {
             push(local, rev)
             null
         } catch (e: ApiError) {
             if (e.status != 409) throw e
-            resolve(local, e.body?.optJSONObject("server"))
+            resolve(local, e.body?.optJSONObject("server") ?: e.body, persistMerged, onConflict)
         }
     }
 
-    private fun pullOnly(): GameState? {
+    private fun pullOnly(persistMerged: (GameState) -> GameState): GameState? {
         val o = call("GET", "/v1/life/state")
         val st = o.optJSONObject("state") ?: return null
+        val remote = runCatching { Store.decode(st) }.getOrNull()
+            ?: throw ApiError(409, "sync_conflict", o)
+        val durable = persistMerged(remote)
         rev = o.optInt("rev")
         lastSync = System.currentTimeMillis()
-        return runCatching { Store.decode(st) }.getOrNull()
+        return durable
     }
 
-    private fun resolve(local: GameState, server: JSONObject?): GameState? {
+    private fun resolve(
+        local: GameState,
+        server: JSONObject?,
+        persistMerged: (GameState) -> GameState,
+        onConflict: (GameState, JSONObject?) -> Unit,
+        retryDepth: Int = 0,
+    ): GameState? {
+        fun conflict(snapshot: JSONObject? = server): Nothing {
+            onConflict(local, snapshot)
+            throw ApiError(409, "sync_conflict", snapshot)
+        }
+        val hasState = server?.has("state") == true && !server.isNull("state")
         val st = server?.optJSONObject("state")
         val remote = st?.let { runCatching { Store.decode(it) }.getOrNull() }
         val serverRev = server?.optInt("rev") ?: 0
-        if (remote?.hero == null || (local.hero != null && Rules.heroXp(local) >= Rules.heroXp(remote))) {
-            push(local, serverRev, force = true)
+
+        // A genuinely empty cloud slot can be initialized without bypassing revision checks.
+        if (!hasState && server != null) {
+            if (local == GameState()) return null
+            if (local.hero == null) conflict()
+            val durable = persistMerged(local)
+            try {
+                push(durable, serverRev)
+            } catch (e: ApiError) {
+                if (e.status != 409) throw e
+                if (retryDepth >= 2) conflict(e.body?.optJSONObject("server") ?: e.body)
+                return resolve(
+                    durable,
+                    e.body?.optJSONObject("server") ?: e.body,
+                    persistMerged,
+                    onConflict,
+                    retryDepth + 1,
+                )
+            }
+            return if (durable != local) durable else null
+        }
+        if (remote == null) conflict()
+
+        if (local == remote) {
+            rev = serverRev
+            lastSync = System.currentTimeMillis()
             return null
         }
-        rev = serverRev
-        lastSync = System.currentTimeMillis()
-        return remote
+
+        // Reconcile the cloud snapshot with the newest in-memory save. This also protects a
+        // newly-created local hero if the player starts playing while sign-in is in flight.
+        val merged = if (local == GameState()) remote else
+            com.svaga.life.core.GameStateMerge.merge(local, remote)
+                ?: conflict()
+
+        // Persist even when the original snapshot already matched the cloud: the player may
+        // have made additional local changes while the request was in flight.
+        val durable = persistMerged(merged)
+        if (durable == remote) {
+            rev = serverRev
+            lastSync = System.currentTimeMillis()
+            return remote
+        }
+
+        // Use the observed server revision (compare-and-swap); never force-overwrite a newer copy.
+        try {
+            push(durable, serverRev)
+        } catch (e: ApiError) {
+            if (e.status != 409) throw e
+            if (retryDepth >= 2) conflict(e.body?.optJSONObject("server") ?: e.body)
+            return resolve(
+                durable,
+                e.body?.optJSONObject("server") ?: e.body,
+                persistMerged,
+                onConflict,
+                retryDepth + 1,
+            )
+        }
+        return if (durable != local) durable else null
     }
 
-    /** First sign-in on this phone: whichever hero has more experience stays, the other one is replaced. */
-    fun afterSignIn(local: GameState): GameState? {
+    /** First sign-in: adopt an empty cloud save, merge safe additions, or preserve a conflict. */
+    fun afterSignIn(
+        local: GameState,
+        persistMerged: (GameState) -> GameState,
+        onConflict: (GameState, JSONObject?) -> Unit = { _, _ -> },
+    ): GameState? {
         val o = call("GET", "/v1/life/state")
-        return resolve(local, o)
+        return resolve(local, o, persistMerged, onConflict)
     }
 
     /** Games completed in Svaga Archive (from 3 December 2026): id and name. */
