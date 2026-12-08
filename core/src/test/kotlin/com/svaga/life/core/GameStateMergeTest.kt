@@ -58,20 +58,25 @@ class GameStateMergeTest {
         assertNull(GameStateMerge.merge(base().copy(events = listOf(local)), base().copy(events = listOf(remote))))
     }
 
-    @Test fun duplicateOneTimeAutomaticRewardIsNotCountedTwice() {
+    @Test fun duplicatePerfectDayRewardIsAConflict() {
         val local = Event("local", day, 1, title = "Идеальный день", source = Source.AUTO,
-            xp = emptyMap(), gold = 100)
-        val remote = Event("remote", day, 2, title = "Идеальный день", source = Source.AUTO,
-            xp = emptyMap(), gold = 100)
+            xp = emptyMap(), gold = Rules.PERFECT_GOLD)
+        val remote = Event("remote", day, 2, title = "Perfect day", source = Source.AUTO,
+            xp = emptyMap(), gold = Rules.PERFECT_GOLD)
         assertNull(GameStateMerge.merge(base().copy(events = listOf(local)), base().copy(events = listOf(remote))))
     }
 
-    @Test fun duplicateOneTimeRewardIsDetectedEvenIfDevicesClaimOnDifferentDates() {
-        val local = Event("local", day, 1, title = "Победа компании", source = Source.AUTO,
-            xp = emptyMap(), gold = 150)
-        val remote = Event("remote", day.plusDays(1), 2, title = "Party victory", source = Source.AUTO,
-            xp = emptyMap(), gold = 150)
-        assertNull(GameStateMerge.merge(base().copy(events = listOf(local)), base().copy(events = listOf(remote))))
+    @Test fun distinctAutomaticRewardsWithIdenticalPayloadAreNotMistakenForDuplicates() {
+        val local = Event("party-a", day, 1, title = "Party A", source = Source.AUTO,
+            xp = emptyMap(), gold = Rules.PARTY_GOLD)
+        val remote = Event("party-b", day.plusDays(1), 2, title = "Party B", source = Source.AUTO,
+            xp = emptyMap(), gold = Rules.PARTY_GOLD)
+        val grants = setOf("party:a", "party:b")
+        val merged = GameStateMerge.merge(
+            base().copy(events = listOf(local), granted = grants),
+            base().copy(events = listOf(remote), granted = grants),
+        )
+        assertEquals(setOf("party-a", "party-b"), merged?.events?.map { it.id }?.toSet())
     }
 
     @Test fun mutableGameStateDifferencesAreNotGuessed() {
