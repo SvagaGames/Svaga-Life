@@ -33,7 +33,7 @@ object GameStateMerge {
             // Their grant markers can be identical on both copies, so detect the duplicate
             // by the immutable event payload rather than counting the reward twice.
             if (event.source == Source.AUTO && event.ritualId == null && event.questId == null && event.amount == 0) {
-                val signature = RewardSignature(event.day, event.title, event.xp, event.gold, event.crit)
+                val signature = RewardSignature(event.title, event.xp, event.gold, event.crit)
                 if (!oneTimeRewards.add(signature)) return null
             }
         }
@@ -52,7 +52,6 @@ object GameStateMerge {
     }
 
     private data class RewardSignature(
-        val day: java.time.LocalDate,
         val title: String,
         val xp: Map<Stat, Int>,
         val gold: Int,
