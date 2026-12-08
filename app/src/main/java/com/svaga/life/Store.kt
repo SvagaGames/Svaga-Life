@@ -46,7 +46,10 @@ class Store(ctx: Context) {
     fun save(s: GameState) {
         val tmp = File(file.parentFile, "life.json.tmp")
         tmp.writeText(encode(s).toString())
-        tmp.renameTo(file)
+        if (!tmp.renameTo(file)) {
+            tmp.delete()
+            throw IllegalStateException("Could not replace active save")
+        }
     }
 
     /**
@@ -62,8 +65,12 @@ class Store(ctx: Context) {
             .put("serverRev", server?.optInt("rev") ?: 0)
             .put("local", encode(local))
             .put("cloud", cloudState)
-        val stamp = System.currentTimeMillis()
-        val target = File(dir, "life-conflict-$stamp.json")
+        var stamp = System.currentTimeMillis()
+        var target = File(dir, "life-conflict-$stamp.json")
+        while (target.exists()) {
+            stamp += 1
+            target = File(dir, "life-conflict-$stamp.json")
+        }
         val tmp = File(dir, "life-conflict-$stamp.json.tmp")
         tmp.writeText(snapshot.toString())
         if (!tmp.renameTo(target)) {
