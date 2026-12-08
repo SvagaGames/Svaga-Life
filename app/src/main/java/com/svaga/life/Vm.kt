@@ -42,6 +42,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
     val health = Health(app)
 
+    private val stateLock = Any()
     var state by mutableStateOf(store.load())
         private set
     /** The day the screens show; refreshed when the app comes back to the front. */
@@ -76,12 +77,17 @@ class Vm(app: Application) : AndroidViewModel(app) {
     @Volatile private var known = store.modified()
 
     private fun commit(next: GameState) {
-        state = next
+        synchronized(stateLock) { state = next }
         val s = next
         viewModelScope.launch(Dispatchers.IO) {
-            synchronized(Store.lock) {
-                store.save(s)
-                known = store.modified()
+            synchronized(stateLock) {
+                // A newer sync merge or user edit may have superseded this queued write.
+                if (state == s) {
+                    synchronized(Store.lock) {
+                        store.save(s)
+                        known = store.modified()
+                    }
+                }
             }
             DayWidget.refresh(getApplication())
         }
@@ -110,15 +116,19 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     private suspend fun reloadIfWidgetChanged() {
         val fresh = withContext(Dispatchers.IO) {
-            synchronized(Store.lock) {
-                val m = store.modified()
-                if (m > known) { known = m; store.load() } else null
+            synchronized(stateLock) {
+                synchronized(Store.lock) {
+                    val m = store.modified()
+                    if (m > known) {
+                        store.load().also {
+                            known = store.modified()
+                            state = it
+                        }
+                    } else null
+                }
             }
         }
-        if (fresh != null) {
-            state = fresh
-            schedulePush()
-        }
+        if (fresh != null) schedulePush()
     }
 
     // ---------------- Svaga ID & cloud copy ----------------
@@ -152,21 +162,17 @@ class Vm(app: Application) : AndroidViewModel(app) {
     /** Runs a party request; the hero is saved first, so the server counts the newest experience. */
     private fun partyCall(block: () -> Party?) {
         viewModelScope.launch {
-            var mergePersisted = false
             try {
                 val local = state
                 val remote = withContext(Dispatchers.IO) {
                     sync.syncNow(local) {
-                        val durable = persistMerged(it, allowEmptyAdoption = local == GameState())
-                        mergePersisted = true
-                        durable
+                        persistMerged(it, allowEmptyAdoption = local == GameState())
                     }
                 }
                 if (remote != null) adopt(remote)
                 party = withContext(Dispatchers.IO) { block() }
                 claimPartyIfWon()
             } catch (e: Exception) {
-                if (mergePersisted) reloadSavedState()
                 pauseAfterConflict(e)
                 toast = partyError(e)
             }
@@ -228,49 +234,41 @@ class Vm(app: Application) : AndroidViewModel(app) {
     }
 
     private fun persistMerged(candidate: GameState, allowEmptyAdoption: Boolean = false): GameState {
-        // The player may keep using the app while the sync request is in flight. Merge the
-        // candidate with the newest in-memory state before writing, never replace newer edits.
-        val latest = state
-        val durable = when {
-            latest == candidate -> candidate
-            latest == GameState() && allowEmptyAdoption -> candidate
-            else -> com.svaga.life.core.GameStateMerge.merge(latest, candidate)
-                ?: throw ApiError(409, "sync_conflict", null)
-        }
-        synchronized(Store.lock) {
-            store.save(durable)
-            known = store.modified()
+        // Serialize the in-memory state update and disk write with local commits. A queued
+        // older commit is skipped if this merge has already superseded it.
+        val durable = synchronized(stateLock) {
+            val latest = state
+            val merged = when {
+                latest == candidate -> candidate
+                latest == GameState() && allowEmptyAdoption -> candidate
+                else -> com.svaga.life.core.GameStateMerge.merge(latest, candidate)
+                    ?: throw ApiError(409, "sync_conflict", null)
+            }
+            state = merged
+            synchronized(Store.lock) {
+                store.save(merged)
+                known = store.modified()
+            }
+            merged
         }
         DayWidget.refresh(getApplication())
         return durable
     }
 
-    private suspend fun reloadSavedState() {
-        state = withContext(Dispatchers.IO) {
-            synchronized(Store.lock) {
-                store.load().also { known = store.modified() }
-            }
-        }
-    }
-
     private fun adopt(remote: GameState) {
-        // Sync persists the accepted snapshot before returning it to the UI.
-        state = remote
+        // Sync has already persisted and installed the accepted snapshot atomically.
         toast = tr("Герой загружен из Svaga ID", "Hero loaded from Svaga ID")
     }
 
     fun syncNow(loadFriends: Boolean = false) {
         if (!sync.signedIn) return
         viewModelScope.launch {
-            var mergePersisted = false
             syncing = true
             try {
                 val local = state
                 val remote = withContext(Dispatchers.IO) {
                     sync.syncNow(local) {
-                        val durable = persistMerged(it, allowEmptyAdoption = local == GameState())
-                        mergePersisted = true
-                        durable
+                        persistMerged(it, allowEmptyAdoption = local == GameState())
                     }
                 }
                 if (remote != null) adopt(remote)
@@ -283,11 +281,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 }
                 syncError = null
             } catch (e: ApiError) {
-                if (mergePersisted) reloadSavedState()
                 if (e.code == "sync_conflict") pushJob?.cancel()
                 syncError = e.code
             } catch (e: Exception) {
-                if (mergePersisted) reloadSavedState()
                 syncError = "offline" // no network: the game keeps going, the next change tries again
             } finally {
                 syncing = false
@@ -315,18 +311,14 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     private suspend fun afterAccount() {
         val local = state
-        var mergePersisted = false
         try {
             val remote = withContext(Dispatchers.IO) {
                 sync.afterSignIn(local) {
-                    val durable = persistMerged(it, allowEmptyAdoption = local == GameState())
-                    mergePersisted = true
-                    durable
+                    persistMerged(it, allowEmptyAdoption = local == GameState())
                 }
             }
             if (remote != null) adopt(remote)
         } catch (e: Exception) {
-            if (mergePersisted) reloadSavedState()
             pauseAfterConflict(e)
             throw e
         }
