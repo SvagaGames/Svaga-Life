@@ -211,15 +211,15 @@ class Sync(ctx: Context) {
     /**
      * Brings the phone and the cloud together. Returns the hero to show if the cloud one won, or null if the phone's stays.
      */
-    fun syncNow(local: GameState): GameState? {
+    fun syncNow(local: GameState, persistMerged: (GameState) -> Unit): GameState? {
         if (!signedIn) return null
-        if (local.hero == null) return pullOnly()
+        if (local == GameState()) return pullOnly()
         return try {
             push(local, rev)
             null
         } catch (e: ApiError) {
             if (e.status != 409) throw e
-            resolve(local, e.body?.optJSONObject("server"))
+            resolve(local, e.body?.optJSONObject("server"), persistMerged)
         }
     }
 
@@ -231,46 +231,60 @@ class Sync(ctx: Context) {
         return runCatching { Store.decode(st) }.getOrNull()
     }
 
-    private fun resolve(local: GameState, server: JSONObject?): GameState? {
+    private fun resolve(
+        local: GameState,
+        server: JSONObject?,
+        persistMerged: (GameState) -> Unit,
+    ): GameState? {
+        val hasState = server?.has("state") == true && !server.isNull("state")
         val st = server?.optJSONObject("state")
         val remote = st?.let { runCatching { Store.decode(it) }.getOrNull() }
         val serverRev = server?.optInt("rev") ?: 0
 
-        // Never select a save by hero XP alone. Two saves can have equal XP but different
-        // rituals, purchases, challenge progress, claimed rewards or inventory. Replacing
-        // either copy here can silently destroy valid progress on the other device.
-        if (remote == null) {
-            throw ApiError(409, "sync_conflict", server)
+        // A genuinely empty cloud slot can be initialized without bypassing revision checks.
+        if (!hasState && server != null) {
+            if (local == GameState()) return null
+            if (local.hero == null) throw ApiError(409, "sync_conflict", server)
+            push(local, serverRev)
+            return null
         }
+        if (remote == null) throw ApiError(409, "sync_conflict", server)
+
         if (local == remote) {
             rev = serverRev
             lastSync = System.currentTimeMillis()
             return null
         }
 
-        // A device with no hero can safely receive the existing cloud hero.
-        if (local.hero == null) {
+        // A brand-new device with an empty local save adopts the cloud copy.
+        if (local == GameState()) {
             rev = serverRev
             lastSync = System.currentTimeMillis()
             return remote
         }
 
-        // A completely empty cloud save can safely receive the existing local hero.
-        // Do not treat a hero-less but otherwise populated save as empty.
-        if (remote.hero == null && remote == GameState()) {
-            push(local, serverRev, force = true)
-            return null
+        val merged = com.svaga.life.core.GameStateMerge.merge(local, remote)
+            ?: throw ApiError(409, "sync_conflict", server)
+
+        if (merged == remote) {
+            rev = serverRev
+            lastSync = System.currentTimeMillis()
+            return remote
         }
 
-        // Both saves contain different progress. XP alone cannot establish which one is newer:
-        // keep both copies untouched until a field-aware merge/recovery flow is available.
-        throw ApiError(409, "sync_conflict", server)
+        // Persist the merged snapshot locally before sending it. If the request fails or the
+        // process stops, the next attempt still starts from the merged data.
+        if (merged != local) persistMerged(merged)
+
+        // Use the observed server revision (compare-and-swap); never force-overwrite a newer copy.
+        push(merged, serverRev)
+        return if (merged != local) merged else null
     }
 
-    /** First sign-in on this phone: whichever hero has more experience stays, the other one is replaced. */
-    fun afterSignIn(local: GameState): GameState? {
+    /** First sign-in: adopt an empty cloud save, merge safe additions, or preserve a conflict. */
+    fun afterSignIn(local: GameState, persistMerged: (GameState) -> Unit): GameState? {
         val o = call("GET", "/v1/life/state")
-        return resolve(local, o)
+        return resolve(local, o, persistMerged)
     }
 
     /** Games completed in Svaga Archive (from 3 December 2026): id and name. */
