@@ -23,6 +23,14 @@ import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
 
+data class ConflictSnapshot(
+    val fileName: String,
+    val createdAt: Long,
+    val serverRev: Int,
+    val local: GameState,
+    val cloud: GameState?,
+)
+
 /** The whole game lives in one JSON file on the phone (works offline and syncs with Svaga ID). */
 class Store(ctx: Context) {
     private val file = File(ctx.filesDir, "life.json")
@@ -66,6 +74,40 @@ class Store(ctx: Context) {
         dir.listFiles { f -> f.name.startsWith("life-conflict-") && f.name.endsWith(".json") }
             ?.sortedByDescending { it.lastModified() }
             ?.drop(5)?.forEach { it.delete() }
+    }
+
+    /** Lists readable recovery snapshots, newest first. Invalid files are ignored, never deleted. */
+    fun conflictSnapshots(): List<ConflictSnapshot> {
+        val dir = file.parentFile ?: return emptyList()
+        return dir.listFiles { f -> f.name.matches(Regex("life-conflict-\\d+\\.json")) }
+            .orEmpty()
+            .sortedByDescending { it.lastModified() }
+            .mapNotNull { snapshotFile ->
+                runCatching {
+                    val json = JSONObject(snapshotFile.readText())
+                    val localJson = json.optJSONObject("local") ?: return@runCatching null
+                    val cloudJson = json.optJSONObject("cloud")
+                    ConflictSnapshot(
+                        fileName = snapshotFile.name,
+                        createdAt = json.optLong("createdAt", snapshotFile.lastModified()),
+                        serverRev = json.optInt("serverRev"),
+                        local = decode(localJson),
+                        cloud = cloudJson?.let(::decode),
+                    )
+                }.getOrNull()
+            }
+    }
+
+    /**
+     * Restores only the local side of a selected snapshot. The caller must first preserve
+     * the current active save and obtain explicit player confirmation.
+     */
+    fun restoreConflictLocal(fileName: String): GameState {
+        require(fileName.matches(Regex("life-conflict-\\d+\\.json"))) { "Invalid conflict snapshot" }
+        val selected = conflictSnapshots().firstOrNull { it.fileName == fileName }
+            ?: throw IllegalArgumentException("Conflict snapshot is unavailable")
+        save(selected.local)
+        return selected.local
     }
 
     fun reset() {
