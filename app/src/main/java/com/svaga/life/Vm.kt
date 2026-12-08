@@ -245,8 +245,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
     }
 
     private fun adopt(remote: GameState) {
+        // Sync persists the accepted snapshot before returning it to the UI.
         state = remote
-        viewModelScope.launch(Dispatchers.IO) { persistMerged(remote) }
         toast = tr("Герой загружен из Svaga ID", "Hero loaded from Svaga ID")
     }
 
