@@ -283,15 +283,15 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 pushJob?.cancel()
                 synchronized(stateLock) {
                     synchronized(Store.lock) {
-                        store.saveConflictSnapshot(state, null)
-                        val restored = store.restoreConflictLocal(fileName)
+                        val restored = store.restoreConflictLocal(fileName, state)
                         state = restored
                         known = store.modified()
                     }
                 }
+                val refreshedSnapshots = synchronized(Store.lock) { store.conflictSnapshots() }
                 withContext(Dispatchers.Main) {
                     syncError = if (sync.signedIn) "sync_conflict" else null
-                    conflictSnapshots = store.conflictSnapshots()
+                    conflictSnapshots = refreshedSnapshots
                     toast = tr("Локальная копия восстановлена. Облако не изменено.", "Local copy restored. Cloud save was not changed.")
                 }
                 DayWidget.refresh(getApplication())
