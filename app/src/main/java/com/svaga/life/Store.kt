@@ -41,6 +41,33 @@ class Store(ctx: Context) {
         tmp.renameTo(file)
     }
 
+    /**
+     * Keeps both sides of an unresolved sync conflict outside the active save.
+     * These snapshots are recovery material only; they never change life.json or the cloud.
+     */
+    fun saveConflictSnapshot(local: GameState, server: JSONObject?) {
+        val dir = file.parentFile ?: return
+        val cloudState = server?.optJSONObject("state")
+        val snapshot = JSONObject()
+            .put("version", 1)
+            .put("createdAt", System.currentTimeMillis())
+            .put("serverRev", server?.optInt("rev") ?: 0)
+            .put("local", encode(local))
+            .put("cloud", cloudState)
+        val stamp = System.currentTimeMillis()
+        val target = File(dir, "life-conflict-$stamp.json")
+        val tmp = File(dir, "life-conflict-$stamp.json.tmp")
+        tmp.writeText(snapshot.toString())
+        if (!tmp.renameTo(target)) {
+            tmp.delete()
+            throw IllegalStateException("Could not preserve conflict snapshot")
+        }
+        // Retain the five newest conflict pairs; never touch the active save.
+        dir.listFiles { f -> f.name.startsWith("life-conflict-") && f.name.endsWith(".json") }
+            ?.sortedByDescending { it.lastModified() }
+            ?.drop(5)?.forEach { it.delete() }
+    }
+
     fun reset() {
         file.delete()
     }
