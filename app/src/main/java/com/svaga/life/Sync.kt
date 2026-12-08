@@ -250,10 +250,11 @@ class Sync(ctx: Context) {
         server: JSONObject?,
         persistMerged: (GameState) -> GameState,
         onConflict: (GameState, JSONObject?) -> Unit,
+        retryDepth: Int = 0,
     ): GameState? {
-        fun conflict(): Nothing {
-            onConflict(local, server)
-            throw ApiError(409, "sync_conflict", server)
+        fun conflict(snapshot: JSONObject? = server): Nothing {
+            onConflict(local, snapshot)
+            throw ApiError(409, "sync_conflict", snapshot)
         }
         val hasState = server?.has("state") == true && !server.isNull("state")
         val st = server?.optJSONObject("state")
@@ -265,7 +266,19 @@ class Sync(ctx: Context) {
             if (local == GameState()) return null
             if (local.hero == null) conflict()
             val durable = persistMerged(local)
-            push(durable, serverRev)
+            try {
+                push(durable, serverRev)
+            } catch (e: ApiError) {
+                if (e.status != 409) throw e
+                if (retryDepth >= 2) conflict(e.body?.optJSONObject("server") ?: e.body)
+                return resolve(
+                    durable,
+                    e.body?.optJSONObject("server") ?: e.body,
+                    persistMerged,
+                    onConflict,
+                    retryDepth + 1,
+                )
+            }
             return if (durable != local) durable else null
         }
         if (remote == null) conflict()
@@ -292,7 +305,19 @@ class Sync(ctx: Context) {
         }
 
         // Use the observed server revision (compare-and-swap); never force-overwrite a newer copy.
-        push(durable, serverRev)
+        try {
+            push(durable, serverRev)
+        } catch (e: ApiError) {
+            if (e.status != 409) throw e
+            if (retryDepth >= 2) conflict(e.body?.optJSONObject("server") ?: e.body)
+            return resolve(
+                durable,
+                e.body?.optJSONObject("server") ?: e.body,
+                persistMerged,
+                onConflict,
+                retryDepth + 1,
+            )
+        }
         return if (durable != local) durable else null
     }
 
