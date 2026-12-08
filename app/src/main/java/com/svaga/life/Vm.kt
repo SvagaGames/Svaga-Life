@@ -167,7 +167,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 val remote = withContext(Dispatchers.IO) {
                     sync.syncNow(local) {
                         persistMerged(it, allowEmptyAdoption = local == GameState())
-                    }
+                    }, onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) }
                 }
                 if (remote != null) adopt()
                 party = withContext(Dispatchers.IO) { block() }
@@ -269,7 +269,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 val remote = withContext(Dispatchers.IO) {
                     sync.syncNow(local) {
                         persistMerged(it, allowEmptyAdoption = local == GameState())
-                    }
+                    }, onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) }
                 }
                 if (remote != null) adopt()
                 claimArchiveGames()
@@ -315,7 +315,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             val remote = withContext(Dispatchers.IO) {
                 sync.afterSignIn(local) {
                     persistMerged(it, allowEmptyAdoption = local == GameState())
-                }
+                }, onConflict = { copy, cloud -> store.saveConflictSnapshot(copy, cloud) }
             }
             if (remote != null) adopt()
         } catch (e: Exception) {
