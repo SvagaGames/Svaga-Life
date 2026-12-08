@@ -80,9 +80,41 @@ class GameStateMergeTest {
         assertNull(GameStateMerge.merge(local, remote))
     }
 
-    @Test fun challengeProgressIsNotMergedWithoutRewardReconciliation() {
-        val local = base().copy(dailySteps = mapOf(day to 12_000), joinedChallenges = setOf("2026_12_december"))
-        val remote = base().copy(dailySteps = mapOf(day to 15_000), joinedChallenges = setOf("2026_12_december"))
+    @Test fun dailyStepsMergeByMaximumPerDayWithoutDoubleCounting() {
+        val yesterday = day.minusDays(1)
+        val local = base().copy(dailySteps = mapOf(day to 12_000, yesterday to 8_000))
+        val remote = base().copy(dailySteps = mapOf(day to 15_000, yesterday to 6_000))
+
+        val merged = GameStateMerge.merge(local, remote)!!
+
+        assertEquals(mapOf(day to 15_000, yesterday to 8_000), merged.dailySteps)
+    }
+
+    @Test fun independentDailyStepDatesAreCombined() {
+        val yesterday = day.minusDays(1)
+        val local = base().copy(dailySteps = mapOf(day to 12_000))
+        val remote = base().copy(dailySteps = mapOf(yesterday to 8_000))
+
+        val merged = GameStateMerge.merge(local, remote)!!
+
+        assertEquals(mapOf(day to 12_000, yesterday to 8_000), merged.dailySteps)
+    }
+
+    @Test fun challengeMembershipDifferencesAreNotGuessed() {
+        val local = base().copy(joinedChallenges = setOf("2026_12_december"))
+        val remote = base()
+        assertNull(GameStateMerge.merge(local, remote))
+    }
+
+    @Test fun challengeClaimsAndRewardCountersMustStillMatch() {
+        val local = base().copy(claimedChallenges = setOf("2026_12_december"), chests = 1)
+        val remote = base().copy(chests = 1)
+        assertNull(GameStateMerge.merge(local, remote))
+    }
+
+    @Test fun negativeStepTotalsAreRejected() {
+        val local = base().copy(dailySteps = mapOf(day to -1))
+        val remote = base()
         assertNull(GameStateMerge.merge(local, remote))
     }
 
