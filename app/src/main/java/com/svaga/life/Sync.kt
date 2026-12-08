@@ -210,7 +210,8 @@ class Sync(ctx: Context) {
     }
 
     /**
-     * Brings the phone and the cloud together. Returns the hero to show if the cloud one won, or null if the phone's stays.
+     * Brings the phone and cloud together. Returns a cloud/merged snapshot when the UI must
+     * adopt it, or null when the current local state is already the accepted copy.
      */
     fun syncNow(local: GameState, persistMerged: (GameState) -> GameState): GameState? {
         if (!signedIn) return null
