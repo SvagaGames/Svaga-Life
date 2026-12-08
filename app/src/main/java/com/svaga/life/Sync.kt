@@ -211,7 +211,7 @@ class Sync(ctx: Context) {
     /**
      * Brings the phone and the cloud together. Returns the hero to show if the cloud one won, or null if the phone's stays.
      */
-    fun syncNow(local: GameState, persistMerged: (GameState) -> Unit): GameState? {
+    fun syncNow(local: GameState, persistMerged: (GameState) -> GameState): GameState? {
         if (!signedIn) return null
         if (local == GameState()) return pullOnly()
         return try {
@@ -234,7 +234,7 @@ class Sync(ctx: Context) {
     private fun resolve(
         local: GameState,
         server: JSONObject?,
-        persistMerged: (GameState) -> Unit,
+        persistMerged: (GameState) -> GameState,
     ): GameState? {
         val hasState = server?.has("state") == true && !server.isNull("state")
         val st = server?.optJSONObject("state")
@@ -245,8 +245,9 @@ class Sync(ctx: Context) {
         if (!hasState && server != null) {
             if (local == GameState()) return null
             if (local.hero == null) throw ApiError(409, "sync_conflict", server)
-            push(local, serverRev)
-            return null
+            val durable = persistMerged(local)
+            push(durable, serverRev)
+            return if (durable != local) durable else null
         }
         if (remote == null) throw ApiError(409, "sync_conflict", server)
 
@@ -272,17 +273,18 @@ class Sync(ctx: Context) {
             return remote
         }
 
-        // Persist the merged snapshot locally before sending it. If the request fails or the
-        // process stops, the next attempt still starts from the merged data.
-        if (merged != local) persistMerged(merged)
+        // Reconcile with any edits made while the network request was in flight, then persist
+        // before sending. If the request fails or the process stops, the next attempt starts
+        // from the durable merged snapshot.
+        val durable = persistMerged(merged)
 
         // Use the observed server revision (compare-and-swap); never force-overwrite a newer copy.
-        push(merged, serverRev)
-        return if (merged != local) merged else null
+        push(durable, serverRev)
+        return if (durable != local) durable else null
     }
 
     /** First sign-in: adopt an empty cloud save, merge safe additions, or preserve a conflict. */
-    fun afterSignIn(local: GameState, persistMerged: (GameState) -> Unit): GameState? {
+    fun afterSignIn(local: GameState, persistMerged: (GameState) -> GameState): GameState? {
         val o = call("GET", "/v1/life/state")
         return resolve(local, o, persistMerged)
     }
