@@ -280,6 +280,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         if (syncing) return
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
+                pushJob?.cancel()
                 synchronized(stateLock) {
                     synchronized(Store.lock) {
                         store.saveConflictSnapshot(state, null)
@@ -289,6 +290,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 withContext(Dispatchers.Main) {
+                    syncError = if (sync.signedIn) "sync_conflict" else null
                     conflictSnapshots = store.conflictSnapshots()
                     toast = tr("Локальная копия восстановлена. Облако не изменено.", "Local copy restored. Cloud save was not changed.")
                 }
