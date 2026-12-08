@@ -169,7 +169,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                         persistMerged(it, allowEmptyAdoption = local == GameState())
                     }
                 }
-                if (remote != null) adopt(remote)
+                if (remote != null) adopt()
                 party = withContext(Dispatchers.IO) { block() }
                 claimPartyIfWon()
             } catch (e: Exception) {
@@ -255,7 +255,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         return durable
     }
 
-    private fun adopt(remote: GameState) {
+    private fun adopt() {
         // Sync has already persisted and installed the accepted snapshot atomically.
         toast = tr("Герой загружен из Svaga ID", "Hero loaded from Svaga ID")
     }
