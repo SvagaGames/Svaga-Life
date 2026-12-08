@@ -216,6 +216,8 @@ class Sync(ctx: Context) {
     fun syncNow(local: GameState, persistMerged: (GameState) -> GameState): GameState? {
         if (!signedIn) return null
         if (local == GameState()) return pullOnly(persistMerged)
+        // Never upload a populated save without a hero over an existing cloud hero.
+        if (local.hero == null) throw ApiError(409, "sync_conflict", null)
         return try {
             push(local, rev)
             null
