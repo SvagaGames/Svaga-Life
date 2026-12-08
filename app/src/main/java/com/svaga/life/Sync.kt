@@ -257,26 +257,20 @@ class Sync(ctx: Context) {
             return null
         }
 
-        // A brand-new device with an empty local save adopts the cloud copy.
-        if (local == GameState()) {
-            rev = serverRev
-            lastSync = System.currentTimeMillis()
-            return remote
-        }
+        // Reconcile the cloud snapshot with the newest in-memory save. This also protects a
+        // newly-created local hero if the player starts playing while sign-in is in flight.
+        val merged = if (local == GameState()) remote else
+            com.svaga.life.core.GameStateMerge.merge(local, remote)
+                ?: throw ApiError(409, "sync_conflict", server)
 
-        val merged = com.svaga.life.core.GameStateMerge.merge(local, remote)
-            ?: throw ApiError(409, "sync_conflict", server)
-
-        if (merged == remote) {
-            rev = serverRev
-            lastSync = System.currentTimeMillis()
-            return remote
-        }
-
-        // Reconcile with any edits made while the network request was in flight, then persist
-        // before sending. If the request fails or the process stops, the next attempt starts
-        // from the durable merged snapshot.
+        // Persist even when the original snapshot already matched the cloud: the player may
+        // have made additional local changes while the request was in flight.
         val durable = persistMerged(merged)
+        if (durable == remote) {
+            rev = serverRev
+            lastSync = System.currentTimeMillis()
+            return remote
+        }
 
         // Use the observed server revision (compare-and-swap); never force-overwrite a newer copy.
         push(durable, serverRev)
