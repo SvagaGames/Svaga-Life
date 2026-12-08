@@ -1,28 +1,38 @@
 package com.svaga.life.core
 
+import java.time.LocalDate
+
 /**
  * Conservative merge for two offline-first saves.
  *
- * Only append-only event and purchase records can be combined automatically. All mutable
- * game configuration, reward counters and challenge claims must match exactly. If they do
- * not, callers must preserve both snapshots and ask for recovery rather than guess.
+ * Append-only event and purchase records can be combined, and daily step totals use the
+ * same max-per-day rule as Health Connect. All reward-bearing mutable state must still
+ * agree exactly: challenge participation/claims, chests, inventory and hero progression
+ * are never inferred from two snapshots without a common base revision.
  */
 object GameStateMerge {
     fun merge(local: GameState, remote: GameState): GameState? {
         if (local == remote) return local
 
-        // Everything except append-only records and the "seen level" marker must agree.
-        if (local.copy(events = remote.events, purchases = remote.purchases, seenLevel = remote.seenLevel) != remote) {
-            return null
-        }
+        // Daily step totals are monotonic: each device already stores the maximum observed
+        // value for a date, so max(local, remote) avoids double-counting the same day.
+        // Challenge membership and all reward-bearing state remain strict-equality fields.
+        if (local.dailySteps.values.any { it < 0 } || remote.dailySteps.values.any { it < 0 }) return null
+        if (local.copy(
+                events = remote.events,
+                purchases = remote.purchases,
+                seenLevel = remote.seenLevel,
+                dailySteps = remote.dailySteps,
+            ) != remote
+        ) return null
 
         val events = mergeById(local.events, remote.events, Event::id) ?: return null
         val purchases = mergeById(local.purchases, remote.purchases, Purchase::id) ?: return null
 
         // A ritual or daily quest can only be completed once per day. Two devices may have
         // generated different random event IDs for the same action while offline.
-        val ritualDays = HashSet<Pair<String, java.time.LocalDate>>()
-        val questDays = HashSet<Pair<String, java.time.LocalDate>>()
+        val ritualDays = HashSet<Pair<String, LocalDate>>()
+        val questDays = HashSet<Pair<String, LocalDate>>()
         val oneTimeRewards = HashSet<RewardSignature>()
         for (event in events) {
             event.ritualId?.let { if (!ritualDays.add(it to event.day)) return null }
@@ -38,10 +48,16 @@ object GameStateMerge {
             }
         }
 
+        val allStepDays = local.dailySteps.keys + remote.dailySteps.keys
+        val dailySteps = allStepDays.associateWith { day ->
+            maxOf(local.dailySteps[day] ?: 0, remote.dailySteps[day] ?: 0)
+        }
+
         val merged = local.copy(
             events = events.sortedWith(compareBy<Event> { it.at }.thenBy { it.id }),
             purchases = purchases.sortedWith(compareBy<Purchase> { it.at }.thenBy { it.id }),
             seenLevel = maxOf(local.seenLevel, remote.seenLevel),
+            dailySteps = dailySteps,
         )
 
         // A merge must not silently create an unclaimed level-up chest or an overspent balance.
