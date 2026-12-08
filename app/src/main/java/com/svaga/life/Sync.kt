@@ -28,8 +28,8 @@ data class Friend(
 
 /**
  * Svaga ID login and the hero's cloud copy. The phone stays the main copy: the game works offline,
- * and each change is sent a few seconds later. When two phones disagree, the hero with more experience wins,
- * so progress never goes backwards.
+ * and each change is sent a few seconds later. Safe append-only changes can be merged;
+ * conflicting mutable state is preserved on both sides until it can be reviewed.
  */
 class Sync(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("svaga_id", Context.MODE_PRIVATE)
