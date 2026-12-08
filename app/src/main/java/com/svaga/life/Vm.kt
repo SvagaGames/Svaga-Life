@@ -157,8 +157,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 val local = state
                 val remote = withContext(Dispatchers.IO) {
                     sync.syncNow(local) {
-                        persistMerged(it)
+                        val durable = persistMerged(it)
                         mergePersisted = true
+                        durable
                     }
                 }
                 if (remote != null) adopt(remote)
@@ -259,8 +260,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 val local = state
                 val remote = withContext(Dispatchers.IO) {
                     sync.syncNow(local) {
-                        persistMerged(it)
+                        val durable = persistMerged(it)
                         mergePersisted = true
+                        durable
                     }
                 }
                 if (remote != null) adopt(remote)
@@ -306,8 +308,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
         try {
             val remote = withContext(Dispatchers.IO) {
                 sync.afterSignIn(local) {
-                    persistMerged(it)
+                    val durable = persistMerged(it)
                     mergePersisted = true
+                    durable
                 }
             }
             if (remote != null) adopt(remote)
