@@ -167,6 +167,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 claimPartyIfWon()
             } catch (e: Exception) {
                 if (mergePersisted) reloadSavedState()
+                pauseAfterConflict(e)
                 toast = partyError(e)
             }
         }
@@ -205,6 +206,13 @@ class Vm(app: Application) : AndroidViewModel(app) {
             Rules.claimParty(state, p.id, today, System.currentTimeMillis(), newId(), tr("Победа компании: ${p.title}", "Party win: ${p.title}")),
             tr("${p.emoji} повержен всей компанией! Сундуки: +${Rules.PARTY_CHESTS}", "${p.emoji} beaten by the party! Chests: +${Rules.PARTY_CHESTS}"),
         )
+    }
+
+    private fun pauseAfterConflict(e: Exception) {
+        if ((e as? ApiError)?.code == "sync_conflict") {
+            syncError = "sync_conflict"
+            pushJob?.cancel()
+        }
     }
 
     /** Changes are sent a few seconds after the last tap, so a burst of ticks is one request. */
@@ -276,6 +284,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 syncError = null
             } catch (e: ApiError) {
                 if (mergePersisted) reloadSavedState()
+                if (e.code == "sync_conflict") pushJob?.cancel()
                 syncError = e.code
             } catch (e: Exception) {
                 if (mergePersisted) reloadSavedState()
@@ -316,6 +325,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             if (remote != null) adopt(remote)
         } catch (e: Exception) {
             if (mergePersisted) reloadSavedState()
+            pauseAfterConflict(e)
             throw e
         }
         signedIn = true
