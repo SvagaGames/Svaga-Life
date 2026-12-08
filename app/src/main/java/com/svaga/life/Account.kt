@@ -174,6 +174,10 @@ fun SvagaIdCard(vm: Vm) {
                 },
                 color = if (vm.syncError != null && vm.syncError != "offline") Red else Muted,
             )
+            if (vm.syncError == "sync_conflict" || vm.conflictSnapshots.isNotEmpty()) {
+                ConflictRecoverySection(vm)
+                Spacer(Modifier.height(12.dp))
+            }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PixelButton(tr("СОХРАНИТЬ", "SYNC"), { vm.syncNow(loadFriends = true) }, Modifier.weight(1f), enabled = !vm.syncing)
@@ -181,6 +185,65 @@ fun SvagaIdCard(vm: Vm) {
             }
             SignInMethods(vm)
         }
+    }
+}
+
+/** Locally preserved save pairs. Cloud snapshots are intentionally read-only for now. */
+@Composable
+private fun ConflictRecoverySection(vm: Vm) {
+    var confirmFile by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { vm.loadConflictSnapshots() }
+    Card(Modifier.fillMaxWidth(), border = Red.copy(alpha = 0.45f), padding = 14.dp) {
+        Body(tr("Восстановление сохранений", "Save recovery"), weight = FontWeight.SemiBold, color = Red)
+        Small(tr(
+            "Перед выбором обе версии сохранены отдельно. Облачная копия пока доступна только для просмотра.",
+            "Both versions were preserved separately. The cloud copy is view-only for now.",
+        ))
+        Spacer(Modifier.height(8.dp))
+        if (vm.conflictSnapshots.isEmpty()) {
+            Small(tr("Резервные копии не найдены на этом устройстве.", "No recovery snapshots found on this device."), color = Muted)
+        } else {
+            vm.conflictSnapshots.forEach { snapshot ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                    Body(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(snapshot.createdAt)))
+                    Small(tr("Ревизия облака: ${snapshot.serverRev}", "Cloud revision: ${snapshot.serverRev}"), color = Muted)
+                    val localHero = snapshot.local.hero
+                    Small(tr(
+                        "Локально: ${localHero?.name ?: "без героя"} · ур. ${Rules.heroLevel(snapshot.local).level}",
+                        "Local: ${localHero?.name ?: "no hero"} · lv ${Rules.heroLevel(snapshot.local).level}",
+                    ))
+                    snapshot.cloud?.let { cloud ->
+                        val cloudHero = cloud.hero
+                        Small(tr(
+                            "Облако: ${cloudHero?.name ?: "без героя"} · ур. ${Rules.heroLevel(cloud).level}",
+                            "Cloud: ${cloudHero?.name ?: "no hero"} · lv ${Rules.heroLevel(cloud).level}",
+                        ))
+                    } ?: Small(tr("Облачная копия в снимке отсутствует.", "Cloud copy is not present in this snapshot."), color = Muted)
+                    PixelButton(
+                        tr("ВОССТАНОВИТЬ ЛОКАЛЬНУЮ КОПИЮ", "RESTORE LOCAL COPY"),
+                        { confirmFile = snapshot.fileName },
+                        Modifier.fillMaxWidth(),
+                        color = Red,
+                        filled = false,
+                        enabled = !vm.syncing,
+                    )
+                    if (confirmFile == snapshot.fileName) {
+                        Small(tr(
+                            "Текущая игра будет сохранена отдельно. Активная локальная копия заменится выбранной. Облако не изменится.",
+                            "Your current game will be backed up separately. The active local save will be replaced. The cloud will not change.",
+                        ), color = Gold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PixelButton(tr("ПОДТВЕРДИТЬ", "CONFIRM"), {
+                                vm.restoreConflictLocal(snapshot.fileName)
+                                confirmFile = null
+                            }, Modifier.weight(1f), color = Red)
+                            PixelButton(tr("ОТМЕНА", "CANCEL"), { confirmFile = null }, Modifier.weight(1f), filled = false, color = Muted)
+                        }
+                    }
+                }
+            }
+        }
+        PixelButton(tr("ОБНОВИТЬ СПИСОК", "REFRESH LIST"), { vm.loadConflictSnapshots() }, Modifier.fillMaxWidth(), filled = false)
     }
 }
 
