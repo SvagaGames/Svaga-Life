@@ -80,6 +80,12 @@ class GameStateMergeTest {
         assertNull(GameStateMerge.merge(local, remote))
     }
 
+    @Test fun challengeProgressIsNotMergedWithoutRewardReconciliation() {
+        val local = base().copy(dailySteps = mapOf(day to 12_000), joinedChallenges = setOf("2026_12_december"))
+        val remote = base().copy(dailySteps = mapOf(day to 15_000), joinedChallenges = setOf("2026_12_december"))
+        assertNull(GameStateMerge.merge(local, remote))
+    }
+
     @Test fun heroDifferencesAreNotGuessed() {
         val local = base()
         val remote = base().copy(hero = hero.copy(name = "Other"))
