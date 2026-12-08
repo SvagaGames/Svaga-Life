@@ -357,6 +357,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         "invalid_email" -> tr("Проверь почту", "Check the email")
         "banned" -> tr("Аккаунт заблокирован", "This account is banned")
         "last_method" -> tr("Это единственный способ входа — сначала привяжи другой", "This is the only way to sign in — link another one first")
+        "sync_conflict" -> tr("Сохранения отличаются. Обе копии сохранены, автоматическое объединение остановлено", "Saves differ. Both copies are preserved; automatic merge is paused")
         else -> tr("Сервер ответил: ${e.code}", "Server said: ${e.code}")
     }
 
