@@ -102,10 +102,13 @@ class Store(ctx: Context) {
      * Restores only the local side of a selected snapshot. The caller must first preserve
      * the current active save and obtain explicit player confirmation.
      */
-    fun restoreConflictLocal(fileName: String): GameState {
+    fun restoreConflictLocal(fileName: String, current: GameState): GameState {
         require(fileName.matches(Regex("life-conflict-\\d+\\.json"))) { "Invalid conflict snapshot" }
+        // Read the selected data before adding the current-save backup: retention may prune
+        // an older snapshot, but must never invalidate the user's explicit selection.
         val selected = conflictSnapshots().firstOrNull { it.fileName == fileName }
             ?: throw IllegalArgumentException("Conflict snapshot is unavailable")
+        saveConflictSnapshot(current, null)
         save(selected.local)
         return selected.local
     }
