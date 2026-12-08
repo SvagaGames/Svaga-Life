@@ -271,7 +271,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                         persistMerged(it, allowEmptyAdoption = local == GameState())
                     }
                 }
-                if (remote != null) adopt(remote)
+                if (remote != null) adopt()
                 claimArchiveGames()
                 if (loadFriends) {
                     friends = withContext(Dispatchers.IO) { sync.friends() }
@@ -317,7 +317,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                     persistMerged(it, allowEmptyAdoption = local == GameState())
                 }
             }
-            if (remote != null) adopt(remote)
+            if (remote != null) adopt()
         } catch (e: Exception) {
             pauseAfterConflict(e)
             throw e
