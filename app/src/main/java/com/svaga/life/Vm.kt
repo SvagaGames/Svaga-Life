@@ -222,8 +222,12 @@ class Vm(app: Application) : AndroidViewModel(app) {
         // The player may keep using the app while the sync request is in flight. Merge the
         // candidate with the newest in-memory state before writing, never replace newer edits.
         val latest = state
-        val durable = com.svaga.life.core.GameStateMerge.merge(latest, candidate)
-            ?: throw ApiError(409, "sync_conflict", null)
+        val durable = when {
+            latest == candidate -> candidate
+            latest == GameState() -> candidate
+            else -> com.svaga.life.core.GameStateMerge.merge(latest, candidate)
+                ?: throw ApiError(409, "sync_conflict", null)
+        }
         synchronized(Store.lock) {
             store.save(durable)
             known = store.modified()
