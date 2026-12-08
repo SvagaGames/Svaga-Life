@@ -201,8 +201,9 @@ class Sync(ctx: Context) {
         }
     }
 
-    private fun push(s: GameState, base: Int, force: Boolean = false): Int {
-        val o = call("PUT", "/v1/life/state", JSONObject().put("state", Store.encode(s)).put("baseRev", base).put("summary", summary(s)).put("force", force))
+    private fun push(s: GameState, base: Int): Int {
+        // Always use revision checks. A client must never bypass a newer cloud save.
+        val o = call("PUT", "/v1/life/state", JSONObject().put("state", Store.encode(s)).put("baseRev", base).put("summary", summary(s)).put("force", false))
         rev = o.getInt("rev")
         lastSync = System.currentTimeMillis()
         return rev
