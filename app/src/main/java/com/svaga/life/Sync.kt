@@ -248,8 +248,22 @@ class Sync(ctx: Context) {
             return null
         }
 
-        // Keep both copies untouched until a field-aware merge/recovery flow is available.
-        // In particular, do not force-push the local save or automatically adopt the cloud save.
+        // A device with no hero can safely receive the existing cloud hero.
+        if (local.hero == null) {
+            rev = serverRev
+            lastSync = System.currentTimeMillis()
+            return remote
+        }
+
+        // A completely empty cloud save can safely receive the existing local hero.
+        // Do not treat a hero-less but otherwise populated save as empty.
+        if (remote.hero == null && remote == GameState()) {
+            push(local, serverRev, force = true)
+            return null
+        }
+
+        // Both saves contain different progress. XP alone cannot establish which one is newer:
+        // keep both copies untouched until a field-aware merge/recovery flow is available.
         throw ApiError(409, "sync_conflict", server)
     }
 
