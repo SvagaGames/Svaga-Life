@@ -213,17 +213,24 @@ class Sync(ctx: Context) {
      * Brings the phone and cloud together. Returns a cloud/merged snapshot when the UI must
      * adopt it, or null when the current local state is already the accepted copy.
      */
-    fun syncNow(local: GameState, persistMerged: (GameState) -> GameState): GameState? {
+    fun syncNow(
+        local: GameState,
+        persistMerged: (GameState) -> GameState,
+        onConflict: (GameState, JSONObject?) -> Unit = { _, _ -> },
+    ): GameState? {
         if (!signedIn) return null
         if (local == GameState()) return pullOnly(persistMerged)
         // Never upload a populated save without a hero over an existing cloud hero.
-        if (local.hero == null) throw ApiError(409, "sync_conflict", null)
+        if (local.hero == null) {
+            onConflict(local, null)
+            throw ApiError(409, "sync_conflict", null)
+        }
         return try {
             push(local, rev)
             null
         } catch (e: ApiError) {
             if (e.status != 409) throw e
-            resolve(local, e.body?.optJSONObject("server"), persistMerged)
+            resolve(local, e.body?.optJSONObject("server") ?: e.body, persistMerged, onConflict)
         }
     }
 
@@ -242,7 +249,12 @@ class Sync(ctx: Context) {
         local: GameState,
         server: JSONObject?,
         persistMerged: (GameState) -> GameState,
+        onConflict: (GameState, JSONObject?) -> Unit,
     ): GameState? {
+        fun conflict(): Nothing {
+            onConflict(local, server)
+            throw ApiError(409, "sync_conflict", server)
+        }
         val hasState = server?.has("state") == true && !server.isNull("state")
         val st = server?.optJSONObject("state")
         val remote = st?.let { runCatching { Store.decode(it) }.getOrNull() }
@@ -251,12 +263,12 @@ class Sync(ctx: Context) {
         // A genuinely empty cloud slot can be initialized without bypassing revision checks.
         if (!hasState && server != null) {
             if (local == GameState()) return null
-            if (local.hero == null) throw ApiError(409, "sync_conflict", server)
+            if (local.hero == null) conflict()
             val durable = persistMerged(local)
             push(durable, serverRev)
             return if (durable != local) durable else null
         }
-        if (remote == null) throw ApiError(409, "sync_conflict", server)
+        if (remote == null) conflict()
 
         if (local == remote) {
             rev = serverRev
@@ -268,7 +280,7 @@ class Sync(ctx: Context) {
         // newly-created local hero if the player starts playing while sign-in is in flight.
         val merged = if (local == GameState()) remote else
             com.svaga.life.core.GameStateMerge.merge(local, remote)
-                ?: throw ApiError(409, "sync_conflict", server)
+                ?: conflict()
 
         // Persist even when the original snapshot already matched the cloud: the player may
         // have made additional local changes while the request was in flight.
@@ -285,9 +297,13 @@ class Sync(ctx: Context) {
     }
 
     /** First sign-in: adopt an empty cloud save, merge safe additions, or preserve a conflict. */
-    fun afterSignIn(local: GameState, persistMerged: (GameState) -> GameState): GameState? {
+    fun afterSignIn(
+        local: GameState,
+        persistMerged: (GameState) -> GameState,
+        onConflict: (GameState, JSONObject?) -> Unit = { _, _ -> },
+    ): GameState? {
         val o = call("GET", "/v1/life/state")
-        return resolve(local, o, persistMerged)
+        return resolve(local, o, persistMerged, onConflict)
     }
 
     /** Games completed in Svaga Archive (from 3 December 2026): id and name. */
