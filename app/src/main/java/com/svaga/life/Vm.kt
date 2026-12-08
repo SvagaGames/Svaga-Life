@@ -152,12 +152,20 @@ class Vm(app: Application) : AndroidViewModel(app) {
     /** Runs a party request; the hero is saved first, so the server counts the newest experience. */
     private fun partyCall(block: () -> Party?) {
         viewModelScope.launch {
+            var mergePersisted = false
             try {
                 val local = state
-                withContext(Dispatchers.IO) { runCatching { sync.syncNow(local) } }
+                val remote = withContext(Dispatchers.IO) {
+                    sync.syncNow(local) {
+                        persistMerged(it)
+                        mergePersisted = true
+                    }
+                }
+                if (remote != null) adopt(remote)
                 party = withContext(Dispatchers.IO) { block() }
                 claimPartyIfWon()
             } catch (e: Exception) {
+                if (mergePersisted) reloadSavedState()
                 toast = partyError(e)
             }
         }
@@ -210,22 +218,41 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun persistMerged(remote: GameState) {
+        synchronized(Store.lock) {
+            store.save(remote)
+            known = store.modified()
+        }
+        DayWidget.refresh(getApplication())
+    }
+
+    private suspend fun reloadSavedState() {
+        state = withContext(Dispatchers.IO) {
+            synchronized(Store.lock) {
+                store.load().also { known = store.modified() }
+            }
+        }
+    }
+
     private fun adopt(remote: GameState) {
         state = remote
-        viewModelScope.launch(Dispatchers.IO) {
-            synchronized(Store.lock) { store.save(remote); known = store.modified() }
-            DayWidget.refresh(getApplication())
-        }
+        viewModelScope.launch(Dispatchers.IO) { persistMerged(remote) }
         toast = tr("Герой загружен из Svaga ID", "Hero loaded from Svaga ID")
     }
 
     fun syncNow(loadFriends: Boolean = false) {
         if (!sync.signedIn) return
         viewModelScope.launch {
+            var mergePersisted = false
             syncing = true
             try {
                 val local = state
-                val remote = withContext(Dispatchers.IO) { sync.syncNow(local) }
+                val remote = withContext(Dispatchers.IO) {
+                    sync.syncNow(local) {
+                        persistMerged(it)
+                        mergePersisted = true
+                    }
+                }
                 if (remote != null) adopt(remote)
                 claimArchiveGames()
                 if (loadFriends) {
@@ -236,8 +263,10 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 }
                 syncError = null
             } catch (e: ApiError) {
+                if (mergePersisted) reloadSavedState()
                 syncError = e.code
             } catch (e: Exception) {
+                if (mergePersisted) reloadSavedState()
                 syncError = "offline" // no network: the game keeps going, the next change tries again
             } finally {
                 syncing = false
@@ -263,8 +292,19 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     private suspend fun afterAccount() {
         val local = state
-        val remote = withContext(Dispatchers.IO) { sync.afterSignIn(local) }
-        if (remote != null) adopt(remote)
+        var mergePersisted = false
+        try {
+            val remote = withContext(Dispatchers.IO) {
+                sync.afterSignIn(local) {
+                    persistMerged(it)
+                    mergePersisted = true
+                }
+            }
+            if (remote != null) adopt(remote)
+        } catch (e: Exception) {
+            if (mergePersisted) reloadSavedState()
+            throw e
+        }
         signedIn = true
         friends = runCatching { withContext(Dispatchers.IO) { sync.friends() } }.getOrDefault(emptyList())
         loadIdentities()
