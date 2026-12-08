@@ -456,7 +456,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
         today = LocalDate.now()
         if (scene == null && state.hero != null) scene = com.svaga.life.core.Story.returnScene(state, today) ?: com.svaga.life.core.Story.next(state, today)
         viewModelScope.launch { reloadIfWidgetChanged() }
-        ()
         syncNow(loadFriends = true)
     }
 
