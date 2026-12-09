@@ -262,6 +262,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         val remote = withContext(Dispatchers.IO) { sync.afterSignIn(local) }
         if (remote != null) adopt(remote)
         signedIn = true
+        loadAvatar()
         friends = runCatching { withContext(Dispatchers.IO) { sync.friends() } }.getOrDefault(emptyList())
         loadIdentities()
     }
@@ -420,10 +421,86 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- avatar (shared by every Svaga app through the account)
+    var myId by mutableStateOf<String?>(null)
+        private set
+    var avatarVersion by mutableStateOf(0)
+        private set
+    var avatarBusy by mutableStateOf(false)
+        private set
+    var avatarError by mutableStateOf<String?>(null)
+
+    fun loadAvatar() {
+        if (!sync.signedIn) return
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { sync.myProfile() } }.onSuccess { myId = it.id; avatarVersion = it.avatarVersion }
+        }
+    }
+
+    fun uploadAvatar(uri: android.net.Uri) {
+        viewModelScope.launch {
+            avatarBusy = true
+            avatarError = null
+            try {
+                val bytes = withContext(Dispatchers.Default) { squareJpeg(uri) }
+                if (bytes == null) avatarError = tr("Не удалось открыть картинку", "Couldn't open the picture")
+                else avatarVersion = withContext(Dispatchers.IO) { sync.uploadAvatar(bytes) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                avatarError = tr("Не получилось сохранить аватар", "Couldn't save the avatar")
+            }
+            avatarBusy = false
+        }
+    }
+
+    fun removeAvatar() {
+        viewModelScope.launch {
+            avatarBusy = true
+            try {
+                withContext(Dispatchers.IO) { sync.deleteAvatar() }
+                avatarVersion = 0
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                avatarError = tr("Нет связи с сервером", "Can't reach the server")
+            }
+            avatarBusy = false
+        }
+    }
+
+    /** The picture cut to a centred square of 256 px as JPEG, turned the right way up. */
+    private fun squareJpeg(uri: android.net.Uri): ByteArray? {
+        val resolver = getApplication<Application>().contentResolver
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 512 && bounds.outHeight / (sample * 2) >= 512) sample *= 2
+        val decoded = resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
+        val orientation = runCatching {
+            resolver.openInputStream(uri)?.use { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL) }
+        }.getOrNull() ?: android.media.ExifInterface.ORIENTATION_NORMAL
+        val degrees = when (orientation) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        val bmp = if (degrees != 0f) android.graphics.Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, android.graphics.Matrix().apply { postRotate(degrees) }, true) else decoded
+        val side = minOf(bmp.width, bmp.height)
+        val square = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+        val out = java.io.ByteArrayOutputStream()
+        android.graphics.Bitmap.createScaledBitmap(square, 256, 256, true).compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, out)
+        return out.toByteArray()
+    }
+
     fun signOut() {
         pushJob?.cancel()
         sync.signOut()
         signedIn = false
+        myId = null
+        avatarVersion = 0
         friends = emptyList()
         seasonBoard = emptyList()
         party = null

@@ -17,6 +17,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -279,4 +289,43 @@ fun EmailConfirmBox(vm: Vm) {
         PixelButton(tr("ЕЩЁ КОД", "NEW CODE"), { vm.resendEmailCode { m -> msg = m } }, Modifier.weight(1f))
     }
     Small(tr("Письма нет? Проверь папку «Спам».", "No letter? Check the Spam folder."))
+}
+
+private val avatarCache = HashMap<String, android.graphics.Bitmap>()
+
+/** A round picture of a Svaga ID account; the first letter while it loads or when there is none. */
+@Composable
+fun AvatarImage(vm: Vm, id: String?, version: Int, name: String, size: androidx.compose.ui.unit.Dp) {
+    val key = "$id/$version"
+    var bmp by remember(key) { mutableStateOf(avatarCache[key]) }
+    LaunchedEffect(key) {
+        if (id != null && version > 0 && bmp == null) {
+            val b = withContext(Dispatchers.IO) { vm.sync.fetchAvatar(id, version) }
+            if (b != null) { avatarCache[key] = b; bmp = b }
+        }
+    }
+    Box(Modifier.size(size).clip(CircleShape).background(Panel2).border(2.dp, Cyan, CircleShape), contentAlignment = Alignment.Center) {
+        val b = bmp
+        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Text(name.trim().take(1).uppercase().ifEmpty { "?" }, color = Cyan, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** The avatar is kept in the Svaga ID account, so it changes in every Svaga app at once. */
+@Composable
+private fun AvatarRow(vm: Vm) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) vm.uploadAvatar(uri) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AvatarImage(vm, vm.myId, vm.avatarVersion, vm.sync.displayName ?: "?", 64.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Small(tr("Аватар один для всех приложений Svaga", "One avatar for every Svaga app"))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PixelButton(tr("ФОТО", "PHOTO"), { picker.launch("image/*") }, Modifier.weight(1f), enabled = !vm.avatarBusy)
+                if (vm.avatarVersion > 0) PixelButton(tr("УБРАТЬ", "REMOVE"), { vm.removeAvatar() }, Modifier.weight(1f), color = Muted, filled = false, enabled = !vm.avatarBusy)
+            }
+            vm.avatarError?.let { Spacer(Modifier.height(6.dp)); Small(it, color = Red) }
+        }
+    }
 }

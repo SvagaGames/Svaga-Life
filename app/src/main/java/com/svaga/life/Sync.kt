@@ -154,6 +154,38 @@ class Sync(ctx: Context) {
         val o = call("GET", "/v1/me")
         return if (!o.optBoolean("emailVerified", true) && o.optBoolean("mailOn", false)) o.optString("email") else null
     }
+    // ---- the avatar belongs to the Svaga ID account: the same picture in every Svaga app
+    class MeInfo(val id: String, val avatarVersion: Int)
+
+    fun myProfile(): MeInfo = call("GET", "/v1/me").let { MeInfo(it.optString("id"), it.optInt("avatarVersion")) }
+
+    fun uploadAvatar(bytes: ByteArray, retried: Boolean = false): Int {
+        val c = URL(SVAGA_API + "/v1/me/avatar").openConnection() as HttpURLConnection
+        c.requestMethod = "PUT"
+        c.connectTimeout = 10_000
+        c.readTimeout = 25_000
+        c.setRequestProperty("accept", "application/json")
+        c.setRequestProperty("content-type", "image/jpeg")
+        prefs.getString("access", null)?.let { c.setRequestProperty("authorization", "Bearer $it") }
+        c.doOutput = true
+        c.outputStream.use { it.write(bytes) }
+        val status = c.responseCode
+        val text = (if (status < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+        if (status == 401 && !retried && refresh()) return uploadAvatar(bytes, true)
+        val json = runCatching { JSONObject(text) }.getOrNull()
+        if (status >= 400) throw ApiError(status, json?.optString("error") ?: "http_$status", json)
+        return json?.optInt("avatarVersion") ?: 0
+    }
+
+    fun deleteAvatar() { call("DELETE", "/v1/me/avatar") }
+
+    fun fetchAvatar(id: String, version: Int): android.graphics.Bitmap? = runCatching {
+        val c = URL("$SVAGA_API/v1/users/$id/avatar?v=$version").openConnection() as HttpURLConnection
+        c.connectTimeout = 10_000
+        c.readTimeout = 15_000
+        if (c.responseCode != 200) null else c.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+    }.getOrNull()
+
     fun emailSendCode() { call("POST", "/v1/me/email/send-code", JSONObject()) }
     fun emailConfirm(code: String) { call("POST", "/v1/me/email/confirm", JSONObject().put("code", code)) }
 
