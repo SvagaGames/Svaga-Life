@@ -132,6 +132,7 @@ object Content {
         Title("first_step", "🌱", Text2("Первый шаг", "First step"), Text2("Сделай первое дело", "Do your first deed")),
         Title("founder", "❄️", Text2("Основатель", "Founder"), Text2("Создай героя до 1 марта 2027 — в первый сезон", "Create your hero before 1 March 2027, in the first season")),
         Title("first_week", "🐣", Text2("Неделя пройдена", "First week done"), Text2("Пройди все 7 дней новичка", "Finish all 7 newcomer days")),
+        Title("archive_friend", "🎮", Text2("Друг Архива", "Friend of the Archive"), Text2("Перенеси 10 пройденных игр из Svaga Archive", "Bring 10 completed games from Svaga Archive")),
         Title("lucky_find", "🪶", Text2("Счастливая находка", "Lucky find"), Text2("Получи 3 особых предмета из событий", "Get 3 special items from events")),
         Title("perfect7", "💎", Text2("Безупречный", "Flawless"), Text2("Проведи 7 идеальных дней", "Have 7 perfect days")),
         Title("lucky", "🍀", Text2("Счастливчик", "Lucky one"), Text2("Нанеси 25 критических ударов", "Land 25 critical hits")),

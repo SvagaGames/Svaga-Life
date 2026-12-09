@@ -521,6 +521,7 @@ object Rules {
                 "fogbreaker" -> "chapter6" in s.granted
                 "spring_herald" -> "chapter7" in s.granted
                 "first_week" -> Newbie.done(s)
+                "archive_friend" -> s.granted.count { it.startsWith("game:") } >= 10
                 "lucky_find" -> s.items.count { Content.eventItem(it.base) != null } >= 3
                 "balanced" -> statLevels(s).values.all { it.level >= 5 }
                 "hero10" -> heroLevel(s).level >= 10

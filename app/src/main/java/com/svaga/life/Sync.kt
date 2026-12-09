@@ -199,6 +199,7 @@ class Sync(ctx: Context) {
             .put("seasonXp", Rules.seasonXp(s, java.time.LocalDate.now()))
             .put("seasonStep", com.svaga.life.core.SeasonTrack.reached(s, java.time.LocalDate.now()))
             .put("founder", "founder" in titles)
+            .put("archiveGames", s.granted.count { it.startsWith("game:") })
             .put("skills", JSONObject().apply { s.skills.filterValues { it > 0 }.forEach { (k, v) -> put(k, v) } })
     }
 

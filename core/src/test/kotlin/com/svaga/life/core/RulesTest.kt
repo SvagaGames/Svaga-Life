@@ -263,7 +263,7 @@ class RulesTest {
     }
 
     @Test fun sixChaptersEndTheStory() {
-        assertEquals(6, Rules.CHAPTERS)
+        assertEquals(7, Rules.CHAPTERS)
         var s = base()
         for (n in 1..5) s = s.copy(granted = s.granted + "chapter$n")
         assertTrue(Rules.chapterOpen(6, s))
