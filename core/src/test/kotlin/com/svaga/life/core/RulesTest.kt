@@ -550,4 +550,19 @@ class RulesTest {
         val xp = Rules.spread(100, listOf(Stat.STR), Source.AUTO, 1.0, HeroClass.WARRIOR, mapOf(Stat.STR to 200))
         assertEquals(180, xp[Stat.STR])
     }
+
+    @Test fun giftsUnderTheTree() {
+        val s = base()
+        val eve = LocalDate.of(2026, 12, 31)
+        assertNull(NewYear.take(s, LocalDate.of(2026, 12, 24), 1, 1L, id(), "Подарок"))
+        val g7 = NewYear.GIFTS_LIST.first { it.date == eve }
+        val a = NewYear.take(s, eve, g7.n, 1L, id(), "Подарок")!!
+        assertTrue(a.items.any { it.base == NewYear.HAT })
+        assertNull(NewYear.take(a, eve, g7.n, 1L, id(), "Подарок"))
+        // a missed gift can be taken later, but not after the last one
+        assertTrue(NewYear.take(a, eve, 1, 1L, id(), "Подарок") != null)
+        assertNull(NewYear.take(a, LocalDate.of(2027, 1, 9), 2, 1L, id(), "Подарок"))
+        assertTrue(NewYear.decorOn(LocalDate.of(2027, 1, 14)))
+        assertTrue(!NewYear.decorOn(LocalDate.of(2027, 1, 15)))
+    }
 }

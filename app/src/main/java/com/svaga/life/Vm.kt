@@ -771,6 +771,13 @@ class Vm(app: Application) : AndroidViewModel(app) {
         if (p.rareEggs > 0) tr("🌟 звёздное яйцо", "🌟 starry egg") else null,
     ).joinToString(" · ")
 
+    fun takeGift(n: Int) {
+        val g = com.svaga.life.core.NewYear.GIFTS_LIST.firstOrNull { it.n == n } ?: return
+        val next = com.svaga.life.core.NewYear.take(state, today, n, System.currentTimeMillis(), newId(), tr("Подарок под ёлкой", "Gift under the tree")) ?: return
+        commit(next)
+        toast = "🎁 " + prizeText(g.prize) + if (g.hat) tr(" · 🎅 Шапка Деда Мороза!", " · 🎅 Grandfather Frost's Hat!") else ""
+    }
+
     fun claimNewbie(day: Int) {
         val g = com.svaga.life.core.Newbie.GOALS.firstOrNull { it.day == day } ?: return
         val next = com.svaga.life.core.Newbie.claim(state, today, day, System.currentTimeMillis(), newId(), tr("Неделя новичка: день $day", "Newcomer week: day $day")) ?: return

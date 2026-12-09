@@ -48,6 +48,7 @@ fun HeroHeader(vm: Vm) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
             Sprite(h.race, h.color, Modifier.size(52.dp))
             ClassOverlay(h.heroClass, Modifier.size(52.dp))
+            if (Festive.on(vm.today) && com.svaga.life.core.Slot.HEAD !in vm.state.equipped) SantaHat(Modifier.size(52.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

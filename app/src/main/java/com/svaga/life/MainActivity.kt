@@ -73,7 +73,7 @@ fun App(vm: Vm = viewModel()) {
         onDispose { owner.lifecycle.removeObserver(o) }
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) { Updater.check(ctx) }
+    LaunchedEffect(Unit) { Updater.check(ctx); Festive.load(ctx) }
     Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding()) {
         if (vm.state.hero == null) {
             Onboarding(vm)
@@ -93,6 +93,7 @@ fun App(vm: Vm = viewModel()) {
                 book -> StoryBookScreen(vm) { book = false }
                 skills -> SkillsScreen(vm) { skills = false }
                 else -> Column(Modifier.fillMaxSize()) {
+                    if (Festive.on(vm.today)) Garland()
                     Box(Modifier.weight(1f)) {
                         when (tab) {
                             Tab.DAY -> DayScreen(vm, onFocus = { focus = true })
@@ -109,6 +110,8 @@ fun App(vm: Vm = viewModel()) {
             }
             if (focus || settings || chronicle || yearOpen || book || skills) BackHandler { focus = false; settings = false; chronicle = false; yearOpen = false; book = false; skills = false }
         }
+        // New Year snow over everything (touches pass through a Canvas)
+        if (Festive.on(vm.today) && Festive.snow) Snowfall(Modifier.fillMaxSize())
         FriendDialog(vm)
         vm.levelUp?.let { LevelUpDialog(vm, it) }
         if (vm.perfectDay && vm.levelUp == null) PerfectDayDialog(vm)

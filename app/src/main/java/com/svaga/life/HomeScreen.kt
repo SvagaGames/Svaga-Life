@@ -44,6 +44,8 @@ fun HomeScreen(vm: Vm) {
             H1(tr("ДОМ", "HOME"), Modifier.weight(1f))
             Text("🪙 $gold", color = Gold, fontSize = 13.sp, fontFamily = Pixel)
         }
+        // ---------- the New Year tree with a gift a day ----------
+        NewYearTreeCard(vm)
         Dialogue(
             when {
                 s.pets.isEmpty() && s.eggs > 0 -> tr("Смотри, яйцо! Оно тёплое и шевелится. Давай высидим?", "Look, an egg! It's warm and wiggling. Shall we hatch it?")

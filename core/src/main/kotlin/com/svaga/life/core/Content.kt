@@ -132,6 +132,7 @@ object Content {
         Title("first_step", "🌱", Text2("Первый шаг", "First step"), Text2("Сделай первое дело", "Do your first deed")),
         Title("founder", "❄️", Text2("Основатель", "Founder"), Text2("Создай героя до 1 марта 2027 — в первый сезон", "Create your hero before 1 March 2027, in the first season")),
         Title("first_week", "🐣", Text2("Неделя пройдена", "First week done"), Text2("Пройди все 7 дней новичка", "Finish all 7 newcomer days")),
+        Title("ny2027", "🎄", Text2("Встретил 2027", "Welcomed 2027"), Text2("Забери 10 подарков под новогодней ёлкой", "Take 10 gifts from under the New Year tree")),
         Title("archive_friend", "🎮", Text2("Друг Архива", "Friend of the Archive"), Text2("Перенеси 10 пройденных игр из Svaga Archive", "Bring 10 completed games from Svaga Archive")),
         Title("lucky_find", "🪶", Text2("Счастливая находка", "Lucky find"), Text2("Получи 3 особых предмета из событий", "Get 3 special items from events")),
         Title("perfect7", "💎", Text2("Безупречный", "Flawless"), Text2("Проведи 7 идеальных дней", "Have 7 perfect days")),
@@ -214,6 +215,7 @@ object Content {
         EventItem(114, Slot.BODY, Rarity.RARE, Stat.AGI, Text2("Сапоги-скороходы", "Seven-league Boots")),
         EventItem(115, Slot.SHIELD, Rarity.RARE, Stat.CRA, Text2("Щит из бересты", "Birch-bark Shield")),
         EventItem(116, Slot.HEAD, Rarity.LEGENDARY, Stat.AGI, Text2("Венец Ярилы", "Yarilo's Crown")),
+        EventItem(117, Slot.HEAD, Rarity.EPIC, Stat.CHA, Text2("Шапка Деда Мороза", "Grandfather Frost's Hat")),
     )
 
     fun eventItem(base: Int) = EVENT_ITEMS.firstOrNull { it.base == base }

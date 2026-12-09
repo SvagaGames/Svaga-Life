@@ -29,8 +29,8 @@ android {
         applicationId = "com.svaga.life"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.0.1"
+        versionCode = 17
+        versionName = "1.0.2"
     }
 
     // one code base, a build per store: only "github" downloads its own updates (stores update apps themselves);

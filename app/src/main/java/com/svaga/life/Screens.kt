@@ -86,6 +86,7 @@ fun HeroScreen(vm: Vm, onSettings: () -> Unit, onChronicle: () -> Unit = {}, onY
                 GearOverlay(gear, Modifier.size(128.dp).graphicsLayer { translationY = bob })
                 // the class is seen on the hero too
                 ClassOverlay(h.heroClass, Modifier.size(128.dp).graphicsLayer { translationY = bob })
+                if (Festive.on(vm.today) && com.svaga.life.core.Slot.HEAD !in gear) SantaHat(Modifier.size(128.dp).graphicsLayer { translationY = bob })
                 // the companion pet sits next to the hero
                 com.svaga.life.core.Home.active(s)?.let { p ->
                     val st = com.svaga.life.core.Home.STAGES.indexOf(com.svaga.life.core.Home.stage(s, p))
@@ -574,6 +575,8 @@ fun SettingsScreen(vm: Vm, onClose: () -> Unit) {
         SvagaIdCard(vm)
         Spacer(Modifier.height(24.dp))
         ReminderSettings()
+        Spacer(Modifier.height(10.dp))
+        FestiveSettings()
         Spacer(Modifier.height(24.dp))
         FeedbackCard(vm)
         Spacer(Modifier.height(24.dp))
