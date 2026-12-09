@@ -329,3 +329,67 @@ private fun AvatarRow(vm: Vm) {
         }
     }
 }
+
+/** "People": everyone registered in Svaga ID, newest first or by name, with search; add a friend in one tap. */
+@Composable
+fun AllPeopleSection(vm: Vm) {
+    if (!vm.signedIn) return
+    var open by remember { mutableStateOf(false) }
+    var q by remember { mutableStateOf("") }
+    var byName by remember { mutableStateOf(false) }
+    var list by remember { mutableStateOf<List<Sync.Person>>(emptyList()) }
+    var total by remember { mutableStateOf(0) }
+    var more by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var tick by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    fun load(reset: Boolean) {
+        loading = true
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { vm.sync.people(q.trim(), if (reset) 0 else list.size, if (byName) "name" else "new") } }
+                .onSuccess { p -> list = if (reset) p.items else list + p.items; total = p.total; more = p.more; failed = false }
+                .onFailure { failed = true }
+            loading = false
+        }
+    }
+    LaunchedEffect(open, q, byName, tick) { if (open) { if (q.isNotEmpty()) kotlinx.coroutines.delay(350); load(true) } }
+    Section(tr("Люди", "People") + if (total > 0 && open) " · $total" else "")
+    Column(Modifier.padding(horizontal = 20.dp)) {
+        if (!open) {
+            Small(tr("Все, кто зарегистрирован в Svaga ID: ищи по имени и добавляй в друзья.", "Everyone registered in Svaga ID: search by name and add friends."))
+            Spacer(Modifier.height(8.dp))
+            PixelButton(tr("ПОКАЗАТЬ ВСЕХ", "SHOW EVERYONE"), { open = true }, Modifier.fillMaxWidth())
+            return@Column
+        }
+        SvField(q, { q = it.take(40) }, tr("Поиск по имени", "Search by name"))
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PixelButton(tr("НОВЫЕ", "NEWEST"), { byName = false }, Modifier.weight(1f), filled = !byName)
+            PixelButton(tr("ПО ИМЕНИ", "BY NAME"), { byName = true }, Modifier.weight(1f), filled = byName)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (failed) Small(tr("Не удалось загрузить список.", "Could not load the list."), color = Red)
+        if (loading && list.isEmpty()) Small(tr("Загружаю…", "Loading…"))
+        else if (list.isEmpty() && !failed) Small(tr("Никого не нашли.", "Nobody found."))
+        list.forEach { p ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                AvatarImage(vm, p.id, p.avatarVersion, p.name, 40.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) { Body(p.name, weight = FontWeight.SemiBold) }
+                when (p.relation) {
+                    "friends" -> Small(tr("друг", "friend"))
+                    "outgoing" -> Small(tr("заявка отправлена", "request sent"))
+                    "incoming" -> PixelButton(tr("ПРИНЯТЬ", "ACCEPT"), { scope.launch { runCatching { withContext(Dispatchers.IO) { vm.sync.acceptFriend(p.id) } }; tick++ } })
+                    else -> PixelButton(tr("ДОБАВИТЬ", "ADD"), { scope.launch { runCatching { withContext(Dispatchers.IO) { vm.sync.befriend(p.id) } }; tick++ } }, color = Muted, filled = false)
+                }
+            }
+        }
+        if (more) {
+            Spacer(Modifier.height(6.dp))
+            PixelButton(tr("ПОКАЗАТЬ ЕЩЁ", "SHOW MORE"), { load(false) }, Modifier.fillMaxWidth(), enabled = !loading)
+        }
+        Spacer(Modifier.height(6.dp))
+        PixelButton(tr("СВЕРНУТЬ", "COLLAPSE"), { open = false }, Modifier.fillMaxWidth(), color = Muted, filled = false)
+    }
+}

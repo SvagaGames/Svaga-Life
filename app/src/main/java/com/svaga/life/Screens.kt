@@ -142,6 +142,8 @@ fun HeroScreen(vm: Vm, onSettings: () -> Unit, onChronicle: () -> Unit = {}, onY
 
         FriendsSection(vm)
 
+        AllPeopleSection(vm)
+
         // ---------- class ----------
         Section(tr("Класс", "Class"))
         if (lv.level < HeroClass.UNLOCK_LEVEL) {

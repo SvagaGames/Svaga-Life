@@ -332,6 +332,21 @@ class Sync(ctx: Context) {
         return (0 until a.length()).map { friend(a.getJSONObject(it)) }
     }
 
+    data class Person(val id: String, val name: String, val avatarVersion: Int, val relation: String, val level: Int)
+    data class PeoplePage(val items: List<Person>, val total: Int, val more: Boolean)
+
+    /** Every registered Svaga ID user (one account for all four apps), paged. */
+    fun people(q: String, offset: Int, sort: String): PeoplePage {
+        val o = call("GET", "/v1/users?q=" + java.net.URLEncoder.encode(q, "UTF-8") + "&offset=$offset&sort=$sort")
+        val a = o.optJSONArray("items")
+        val items = if (a == null) emptyList() else (0 until a.length()).map { i ->
+            a.getJSONObject(i).let { Person(it.getString("id"), it.optString("name"), it.optInt("avatarVersion"), it.optString("relation", "none"), it.optInt("level")) }
+        }
+        return PeoplePage(items, o.optInt("total", items.size), o.optBoolean("hasMore"))
+    }
+    fun befriend(id: String) { call("POST", "/v1/friends/$id") }
+    fun acceptFriend(id: String) { call("POST", "/v1/friends/$id/accept") }
+
     fun friendCard(id: String): Friend = friend(call("GET", "/v1/life/friends/$id"))
 
     // ------------------------------------------------------------ party boss
