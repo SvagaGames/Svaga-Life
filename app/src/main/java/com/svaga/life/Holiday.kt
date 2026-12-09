@@ -47,6 +47,9 @@ private val GarlandColors = listOf(Color(0xFFFF5A6A), Color(0xFFFFD36A), Color(0
 /** Soft falling snow over the whole app. Touches pass through. */
 @Composable
 fun Snowfall(modifier: Modifier = Modifier, count: Int = 42) {
+    // battery saver: no endless animation
+    val saver = (LocalContext.current.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+    if (saver) return
     val flakes = remember { val r = Random(2027); List(count) { floatArrayOf(r.nextFloat(), r.nextFloat(), 0.6f + r.nextFloat() * 1.6f, 0.4f + r.nextFloat() * 0.6f) } }
     val t by rememberInfiniteTransition(label = "snow").animateFloat(0f, 1f, infiniteRepeatable(tween(16000, easing = LinearEasing)), label = "t")
     Canvas(modifier) {

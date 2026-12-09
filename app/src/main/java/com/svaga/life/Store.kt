@@ -27,22 +27,33 @@ import java.time.LocalDate
 class Store(ctx: Context) {
     private val file = File(ctx.filesDir, "life.json")
 
+    private val backup = File(ctx.filesDir, "life.backup.json")
+
     fun load(): GameState = try {
         if (file.exists()) decode(JSONObject(file.readText())) else GameState()
     } catch (e: Exception) {
-        // a broken file must not lock the player out: keep a copy and start clean
-        file.copyTo(File(file.parentFile, "life.broken.json"), overwrite = true)
-        GameState()
+        // a broken file must not lock the player out: keep a copy, then try the last good backup before starting clean
+        runCatching { file.copyTo(File(file.parentFile, "life.broken.json"), overwrite = true) }
+        runCatching { decode(JSONObject(backup.readText())) }.getOrElse { GameState() }
     }
 
     fun save(s: GameState) {
+        val text = encode(s).toString()
         val tmp = File(file.parentFile, "life.json.tmp")
-        tmp.writeText(encode(s).toString())
-        tmp.renameTo(file)
+        tmp.writeText(text)
+        // the previous good file becomes the backup (at most once per 6 hours, so a bad write cannot replace it at once)
+        if (file.exists() && System.currentTimeMillis() - backup.lastModified() > 6 * 3600_000L) {
+            runCatching { file.copyTo(backup, overwrite = true) }
+        }
+        if (!tmp.renameTo(file)) {
+            file.writeText(text)
+            tmp.delete()
+        }
     }
 
     fun reset() {
         file.delete()
+        backup.delete()
     }
 
     /** When the save file last changed (the widget may tick a ritual while the app sleeps). */
