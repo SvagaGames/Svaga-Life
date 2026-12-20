@@ -178,6 +178,7 @@ fun SvagaIdCard(vm: Vm) {
                 when {
                     vm.syncing -> tr("Сохраняю…", "Saving…")
                     vm.syncError == "offline" -> tr("Нет связи — сохраню, когда появится сеть", "Offline — will save when back online")
+                    vm.syncError == "sync_conflict" -> tr("Разные сохранения: обе копии сохранены. Автозамена остановлена.", "Different saves: both copies retained. Automatic overwrite stopped.")
                     vm.syncError != null -> tr("Ошибка: ${vm.syncError}", "Error: ${vm.syncError}")
                     last > 0 -> tr("Сохранено в облаке: ", "Saved to the cloud: ") + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(last))
                     else -> tr("Ещё не сохранялось", "Not saved yet")

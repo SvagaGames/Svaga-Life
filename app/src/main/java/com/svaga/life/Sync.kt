@@ -30,8 +30,7 @@ data class Friend(
 
 /**
  * Svaga ID login and the hero's cloud copy. The phone stays the main copy: the game works offline,
- * and each change is sent a few seconds later. When two phones disagree, the hero with more experience wins,
- * so progress never goes backwards.
+ * and each change is sent a few seconds later. Conflicting heroes are never overwritten automatically.
  */
 class Sync(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("svaga_id", Context.MODE_PRIVATE)
@@ -42,6 +41,7 @@ class Sync(ctx: Context) {
     var rev: Int
         get() = prefs.getInt("rev", 0)
         private set(v) { prefs.edit().putInt("rev", v).apply() }
+    @Synchronized fun invalidateRevision() { rev = 0 }
     var lastSync: Long
         get() = prefs.getLong("last", 0)
         private set(v) { prefs.edit().putLong("last", v).apply() }
@@ -66,7 +66,7 @@ class Sync(ctx: Context) {
         val json = runCatching { JSONObject(text) }.getOrNull()
         if (status == 401 && auth && !retried && refresh()) return call(method, path, body, true, true)
         if (status >= 400) throw ApiError(status, json?.optString("error") ?: "http_$status", json)
-        return json ?: JSONObject()
+        return json ?: throw java.io.IOException("Invalid JSON response")
     }
 
     /** A bug report or an idea to the creator; works without an account too. */
@@ -250,8 +250,8 @@ class Sync(ctx: Context) {
         }
     }
 
-    private fun push(s: GameState, base: Int, force: Boolean = false): Int {
-        val o = call("PUT", "/v1/life/state", JSONObject().put("state", Store.encode(s)).put("baseRev", base).put("summary", summary(s)).put("force", force))
+    private fun push(s: GameState, base: Int): Int {
+        val o = call("PUT", "/v1/life/state", JSONObject().put("state", Store.encode(s)).put("baseRev", base).put("summary", summary(s)).put("force", false))
         rev = o.getInt("rev")
         lastSync = System.currentTimeMillis()
         return rev
@@ -260,9 +260,10 @@ class Sync(ctx: Context) {
     /**
      * Brings the phone and the cloud together. Returns the hero to show if the cloud one won, or null if the phone's stays.
      */
+    @Synchronized
     fun syncNow(local: GameState): GameState? {
         if (!signedIn) return null
-        if (local.hero == null) return pullOnly()
+        if (local.hero == null) return pullOnly(local)
         return try {
             push(local, rev)
             null
@@ -272,32 +273,36 @@ class Sync(ctx: Context) {
         }
     }
 
-    private fun pullOnly(): GameState? {
-        val o = call("GET", "/v1/life/state")
-        val st = o.optJSONObject("state") ?: return null
-        rev = o.optInt("rev")
-        lastSync = System.currentTimeMillis()
-        return runCatching { Store.decode(st) }.getOrNull()
-    }
-
-    private fun resolve(local: GameState, server: JSONObject?): GameState? {
-        val st = server?.optJSONObject("state")
-        val remote = st?.let { runCatching { Store.decode(it) }.getOrNull() }
-        val serverRev = server?.optInt("rev") ?: 0
-        if (remote?.hero == null || (local.hero != null && Rules.heroXp(local) >= Rules.heroXp(remote))) {
-            push(local, serverRev, force = true)
-            return null
-        }
-        rev = serverRev
-        lastSync = System.currentTimeMillis()
-        return remote
-    }
-
-    /** First sign-in on this phone: whichever hero has more experience stays, the other one is replaced. */
-    fun afterSignIn(local: GameState): GameState? {
+    private fun pullOnly(local: GameState): GameState? {
         val o = call("GET", "/v1/life/state")
         return resolve(local, o)
     }
+
+    private fun resolve(local: GameState, server: JSONObject?): GameState? {
+        // A missing/malformed conflict envelope must never be interpreted as an empty cloud save.
+        if (server == null || !server.has("state") || !server.has("rev"))
+            throw ApiError(409, "sync_conflict", null)
+        val serverRev = server.optInt("rev", -1)
+        if (serverRev < 0) throw ApiError(409, "sync_conflict", null)
+        val remote = if (server.isNull("state")) null else {
+            val st = server.optJSONObject("state") ?: throw ApiError(409, "sync_conflict", null)
+            try { Store.decode(st) } catch (e: Exception) { throw ApiError(409, "sync_conflict", null) }
+        }
+        when (com.svaga.life.core.syncDecision(local, remote)) {
+            com.svaga.life.core.SyncDecision.UPLOAD_NEW -> { push(local, serverRev); return null }
+            com.svaga.life.core.SyncDecision.CONFLICT -> throw ApiError(409, "sync_conflict", null)
+            com.svaga.life.core.SyncDecision.KEEP_LOCAL -> { rev = serverRev; lastSync = System.currentTimeMillis(); return null }
+            com.svaga.life.core.SyncDecision.ADOPT_REMOTE -> {
+                rev = serverRev
+                lastSync = System.currentTimeMillis()
+                return remote
+            }
+        }
+    }
+
+    /** First sign-in: keep both non-identical copies rather than silently discarding progress. */
+    @Synchronized
+    fun afterSignIn(local: GameState): GameState? = resolve(local, call("GET", "/v1/life/state"))
 
     /** Games completed in Svaga Archive (from 3 December 2026): id and name. */
     fun archiveGames(): List<Pair<Int, String>> {
