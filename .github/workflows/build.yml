@@ -17,6 +17,13 @@ jobs:
         if: failure()
         run: find core/build/test-results -name '*.xml' -exec grep -h -A12 '<failure' {} \; | head -80
       # Same permanent Svaga key as Svaga Archive (repository secrets SVAGA_*), so builds install over each other.
+      - name: Check API migration
+        run: |
+          grep -Fx 'const val SVAGA_API = "https://103-114-43-66.sslip.io:8443"' app/src/main/java/com/svaga/life/Sync.kt
+          if git grep -nE '45[.-]151[.-]106[.-]142' -- app/src; then
+            echo "::error::Old API address is still present in app sources."
+            exit 1
+          fi
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.SVAGA_KEYSTORE_B64 }}
@@ -24,10 +31,11 @@ jobs:
           KEY_ALIAS: ${{ secrets.SVAGA_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.SVAGA_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "::warning::Secrets SVAGA_* are not set: the APK is signed with a temporary key and will not install over other builds."
-            exit 0
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Required permanent Svaga signing secrets are missing."
+            exit 1
           fi
+          umask 077
           DIR="$RUNNER_TEMP/svaga-keys"
           mkdir -p "$DIR"
           echo "$KEYSTORE_B64" | base64 -d > "$DIR/svaga.jks"
@@ -41,6 +49,29 @@ jobs:
           cp app/build/outputs/apk/github/release/*.apk out/SvagaLife.apk
           cp app/build/outputs/apk/rustore/release/*.apk out/SvagaLife-rustore.apk
           ls -la out
+      - name: Verify upgrade-compatible APK signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          signer=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -x "$signer"
+          previous=$(mktemp -d)
+          trap 'rm -rf "$previous"' EXIT
+          for apk in SvagaLife.apk SvagaLife-rustore.apk; do
+            gh release download v1.0.2 --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir "$previous"
+            old_report=$("$signer" verify --print-certs "$previous/$apk")
+            new_report=$("$signer" verify --print-certs "out/$apk")
+            old_digest=$(printf '%s\n' "$old_report" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}')
+            new_digest=$(printf '%s\n' "$new_report" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}')
+            test -n "$old_digest"
+            test "$old_digest" = "$new_digest"
+            if printf '%s\n' "$new_report" | grep -qi 'CN=Android Debug'; then
+              echo "::error::Debug certificate cannot be used for a release."
+              exit 1
+            fi
+            echo "$apk: previous release certificate matches."
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: svaga-life
@@ -56,9 +87,15 @@ jobs:
           NOTES="Svaga Life $VERSION"
           [ -f CHANGELOG.md ] && NOTES="$(awk '/^## /{n++} n==1' CHANGELOG.md | sed -E 's/ \((сборка|build) [0-9]+\)//')"
           NOTES="$(printf '%s\n\n<!-- vc:%s -->' "$NOTES" "$CODE")"
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" out/* --title "Svaga Life $VERSION" --notes "$NOTES" --latest
-          # only the current release stays on GitHub
-          gh release list --limit 200 --json tagName -q '.[].tagName' | grep -vxF "$TAG" | while read -r old; do
-            gh release delete "$old" --yes --cleanup-tag || true
-          done
+          # Never delete previous releases or overwrite an existing version.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists; bump the version before publishing."
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag $TAG already exists."
+            exit 1
+          else
+            test "$?" -eq 2
+          fi
+          gh release create "$TAG" out/* --target "$GITHUB_SHA" --title "Svaga Life $VERSION" --notes "$NOTES" --latest
