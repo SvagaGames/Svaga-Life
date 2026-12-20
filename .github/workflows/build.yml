@@ -58,20 +58,31 @@ jobs:
           test -x "$signer"
           previous=$(mktemp -d)
           trap 'rm -rf "$previous"' EXIT
+          failed=0
           for apk in SvagaLife.apk SvagaLife-rustore.apk; do
             gh release download v1.0.2 --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir "$previous"
             old_report=$("$signer" verify --print-certs "$previous/$apk")
             new_report=$("$signer" verify --print-certs "out/$apk")
             old_digest=$(printf '%s\n' "$old_report" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}')
             new_digest=$(printf '%s\n' "$new_report" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}')
-            test -n "$old_digest"
-            test "$old_digest" = "$new_digest"
-            if printf '%s\n' "$new_report" | grep -qi 'CN=Android Debug'; then
+            echo "$apk: published certificate:"
+            printf '%s\n' "$old_report" | grep -E 'certificate (DN|SHA-256 digest):' || true
+            echo "$apk: candidate certificate:"
+            printf '%s\n' "$new_report" | grep -E 'certificate (DN|SHA-256 digest):' || true
+            if [ -z "$old_digest" ] || [ -z "$new_digest" ]; then
+              echo "::error::$apk: no certificate fingerprint extracted."
+              failed=1
+            elif [ "$old_digest" != "$new_digest" ]; then
+              echo "::error::$apk: certificate differs from the published version. Installation over it would fail."
+              failed=1
+            elif printf '%s\n' "$new_report" | grep -qi 'CN=Android Debug'; then
               echo "::error::Debug certificate cannot be used for a release."
-              exit 1
+              failed=1
+            else
+              echo "$apk: previous release certificate matches."
             fi
-            echo "$apk: previous release certificate matches."
           done
+          test "$failed" -eq 0
       - uses: actions/upload-artifact@v4
         with:
           name: svaga-life
