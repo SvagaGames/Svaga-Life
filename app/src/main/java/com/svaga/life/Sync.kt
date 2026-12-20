@@ -9,7 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** The same server and the same accounts as Svaga Archive (Svaga ID). */
-const val SVAGA_API = "https://45-151-106-142.sslip.io:8443"
+const val SVAGA_API = "https://103-114-43-66.sslip.io:8443"
 
 data class PartyMember(val id: String, val displayName: String, val heroName: String?, val race: String?, val level: Int, val damage: Int)
 data class Party(
