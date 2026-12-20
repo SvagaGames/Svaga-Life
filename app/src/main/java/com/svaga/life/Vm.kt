@@ -152,7 +152,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val local = state
-                withContext(Dispatchers.IO) { runCatching { sync.syncNow(local) } }
+                withContext(Dispatchers.IO) { runCatching { if (sync.syncNow(local) != null) sync.invalidateRevision() } }
                 party = withContext(Dispatchers.IO) { block() }
                 claimPartyIfWon()
             } catch (e: Exception) {
@@ -216,13 +216,16 @@ class Vm(app: Application) : AndroidViewModel(app) {
     }
 
     fun syncNow(loadFriends: Boolean = false) {
-        if (!sync.signedIn) return
+        if (!sync.signedIn || syncing) return
+        syncing = true
         viewModelScope.launch {
-            syncing = true
             try {
                 val local = state
                 val remote = withContext(Dispatchers.IO) { sync.syncNow(local) }
-                if (remote != null) adopt(remote)
+                if (remote != null) {
+                    if (state != local) { sync.invalidateRevision(); syncError = "sync_conflict"; return@launch }
+                    adopt(remote)
+                }
                 claimArchiveGames()
                 if (loadFriends) {
                     friends = withContext(Dispatchers.IO) { sync.friends() }
@@ -259,9 +262,16 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     private suspend fun afterAccount() {
         val local = state
-        val remote = withContext(Dispatchers.IO) { sync.afterSignIn(local) }
-        if (remote != null) adopt(remote)
         signedIn = true
+        try {
+            val remote = withContext(Dispatchers.IO) { sync.afterSignIn(local) }
+            if (remote != null) {
+                if (state == local) adopt(remote) else { sync.invalidateRevision(); syncError = "sync_conflict" }
+            }
+        } catch (e: ApiError) {
+            if (e.code != "sync_conflict") throw e
+            syncError = e.code
+        }
         loadAvatar()
         friends = runCatching { withContext(Dispatchers.IO) { sync.friends() } }.getOrDefault(emptyList())
         loadIdentities()
